@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.2",
+  "version": "0.38.3",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -86,7 +86,7 @@
     },
     {
       "path": "app/app.json",
-      "sha256": "024cc1a148ff9f73c4b17b75ecbf2a31e623aa9f638f80a2f10d3fbc0961137c"
+      "sha256": "5bcf02555ca1b9a24c05db80cfa5cdca9b944a468482303078d335f10a15274e"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -118,7 +118,7 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "d321af8fb87dfc893600b42b3e6ef1b7c687b1759b5d26afd75924eb2dc48202"
+      "sha256": "5430d441beea48f5b4f1254fc4b90b3d2fedd35eae479e499ffdbe52cdcddc15"
     },
     {
       "path": "hook/__init__.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "15b090c8cbaed39185f1791623799eebd4a7b59219b8b0aff1f0346cbae261ed"
+      "sha256": "0a1da66029a6ee3909c6bcdb87633610823749a379475a553851d249ba01b49c"
     },
     {
       "path": "spa/hostmodel.mjs",
