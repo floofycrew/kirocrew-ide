@@ -283,6 +283,42 @@ async def test_autopilot(m, link, sid):
     print("ok autopilot auto-answer")
 
 
+async def test_autopilot_mirror(m, link, sid):
+    """KAS's own autopilot option (kiro-cli's default is on) is mirrored into the hook's flag.
+
+    A session KAS resolved for generateDocument reported `on` while the hook's flag,
+    the one that answers permissions, stayed off: the toggle showed on and every
+    shell command still parked as an approval card (2026-11-29).
+    """
+    child = link.child
+    state = child.sessions[sid]
+    assert state.autopilot is False
+    report = lambda value: child._on_notification("session/update", {"sessionId": sid, "update": {  # noqa: E731
+        "sessionUpdate": "config_option_update", "configOptions": [{"id": "autopilot", "currentValue": value}]}})
+    # A parked permission is answered the moment KAS reports autopilot on.
+    before = len(link.frames)
+    await kas.dispatch_op(m, link, {"op": "prompt", "sessionId": sid, "blocks": [{"type": "text", "text": "needs permission please"}]})
+    ask = (await link.wait_for(lambda f: f.get("kind") == "ask" and link.frames.index(f) >= before))[0]
+    await report("on")
+    assert state.autopilot is True, "the flag follows KAS's report"
+    await link.wait_for(lambda f: f.get("kind") == "askResolved" and f["requestId"] == ask["requestId"])
+    assert link.of("askResolved")[-1]["optionId"] == "accept", "the parked ask took the first allow option"
+    await link.wait_for(lambda f: f.get("kind") == "turnEnd" and link.frames.index(f) >= before)
+    # With the flag on, the next permission never surfaces; the report is forwarded to the bridge as before.
+    before = len(link.frames)
+    await kas.dispatch_op(m, link, {"op": "prompt", "sessionId": sid, "blocks": [{"type": "text", "text": "permission again"}]})
+    await link.wait_for(lambda f: f.get("kind") == "turnEnd" and link.frames.index(f) >= before)
+    assert not [f for f in link.frames[before:] if f.get("kind") == "ask"], "mirrored autopilot answers without relaying"
+    assert [f for f in link.frames if f.get("kind") == "update" and f["update"].get("sessionUpdate") == "config_option_update"], "the option update still reaches the bridge"
+    # `off` turns it back; a value that is neither on nor off, or another option, is ignored.
+    await report("off")
+    assert state.autopilot is False
+    await report("maybe")
+    await child._on_notification("session/update", {"sessionId": sid, "update": {"sessionUpdate": "config_option_update", "configOptions": [{"id": "model", "currentValue": "on"}]}})
+    assert state.autopilot is False
+    print("ok autopilot mirrors KAS's config option")
+
+
 async def test_user_input(m, link, sid):
     before = len(link.frames)
     await kas.dispatch_op(m, link, {"op": "prompt", "sessionId": sid, "blocks": [{"type": "text", "text": "ask me"}]})
@@ -525,6 +561,7 @@ async def main():
         await test_attach_replay(m, link, sid)
         await test_permission_and_answer(m, link, sid)
         await test_autopilot(m, link, sid)
+        await test_autopilot_mirror(m, link, sid)
         await test_user_input(m, link, sid)
         await test_cancel(m, link, sid)
         await test_spec_ops(m, link)

@@ -2483,6 +2483,83 @@ def _inject_chrome_style(html):
     return html.replace("</head>", style + "</head>", 1)
 
 
+#: Where the quick input (the command palette, every quick pick) opens. Stock
+#: VS Code puts it OVER the title bar whenever the command centre is on
+#: (layout.ts computeContainerOffset: quickPickTop = 6), where it hides the
+#: search pill — and, in this mod, collides with the layer's own bar (◁ KiroCrew
+#: | host | IDE · folder), which the bar's folder name reaches when it is long
+#: enough: the palette's 600px box starts 300px left of the window's centre,
+#: the chip ends wherever the name does, and the chip (the layer sits above the
+#: workbench document) paints over the palette's first characters. Since 1.9x
+#: the quick input is DRAGGABLE with two snap positions, top and "center" (25%
+#: of the window's height, horizontally centred; `workbench.action.
+#: alignQuickInputCenter`), and the position is browser state: APPLICATION-
+#: scope storage key `workbench.quickInput.viewState` = `{top, left, done}` as
+#: fractions of the container, in IndexedDB vscode-web-state-db-global /
+#: ItemTable, read once at boot (QuickInputController.fb). So the served page
+#: seeds the centre position exactly as "Align Quick Input Center" stores it —
+#: once per browser (a mark in the same store), and only when the browser has
+#: no entry of its own: a position the user dragged to, or a double-click reset
+#: (stored as `{"done":true}` with no top/left), is never overwritten. The mod
+#: config key QUICK_INPUT_POSITION_KEY: `center` (default) or `top` (stock, no
+#: seed). The user can still drag it anywhere; the seed is only the default.
+QUICK_INPUT_POSITION_KEY = "quick_input_position"
+QUICK_INPUT_POSITIONS = ("center", "top")
+QUICK_INPUT_POSITION_DEFAULT = "center"
+QUICK_INPUT_VIEW_STATE_KEY = "workbench.quickInput.viewState"
+QUICK_INPUT_CENTER_STATE = {"top": 0.25, "left": 0.5, "done": True}
+QUICK_INPUT_SEED_MARK = "kirocrew-ide.quickInputCentered.v1"
+QUICK_INPUT_SEED_SCRIPT = """<script id="kirocrew-ide-quick-input">
+(function () {
+  var KEY = "%s";
+  var MARK = "%s";
+  var STATE = %s;
+  try {
+    // APPLICATION-scope state lives in the default store whatever the profile.
+    var open = indexedDB.open("vscode-web-state-db-global");
+    open.onupgradeneeded = function () {
+      var db = open.result;
+      if (!db.objectStoreNames.contains("ItemTable")) db.createObjectStore("ItemTable");
+    };
+    open.onsuccess = function () {
+      var db = open.result;
+      if (!db.objectStoreNames.contains("ItemTable")) { db.close(); return; }
+      var tx = db.transaction("ItemTable", "readwrite");
+      var store = tx.objectStore("ItemTable");
+      var seen = store.get(MARK);
+      seen.onsuccess = function () {
+        if (seen.result) return;
+        var get = store.get(KEY);
+        get.onsuccess = function () {
+          // The browser's own entry (a drag, an alignment, a reset) wins; only a browser
+          // that never positioned the quick input gets the centre.
+          if (get.result === undefined || get.result === null) store.put(STATE, KEY);
+          store.put("1", MARK);
+        };
+      };
+      tx.oncomplete = function () { db.close(); };
+    };
+  } catch (e) { /* never break the workbench over where a palette opens */ }
+})();
+</script>""" % (QUICK_INPUT_VIEW_STATE_KEY, QUICK_INPUT_SEED_MARK, json.dumps(json.dumps(QUICK_INPUT_CENTER_STATE)))
+
+
+def _quick_input_position():
+    """The configured quick-input position: one of QUICK_INPUT_POSITIONS (default center)."""
+    raw = _ctx.config.get(QUICK_INPUT_POSITION_KEY) if _ctx else None
+    value = str(raw).strip().lower() if isinstance(raw, str) else ""
+    return value if value in QUICK_INPUT_POSITIONS else QUICK_INPUT_POSITION_DEFAULT
+
+
+def _inject_quick_input_seed(html, position=None):
+    """Seed the quick input's centre position in the served page's <head>. Idempotent; `top` = no-op."""
+    if 'id="kirocrew-ide-quick-input"' in html or "</head>" not in html:
+        return html
+    if (position or _quick_input_position()) != "center":
+        return html
+    return html.replace("</head>", QUICK_INPUT_SEED_SCRIPT + "</head>", 1)
+
+
 #: The side-bar sections (Specs, Steering, Skills, ... and every other view) are
 #: VS Code panes in one split view. A pane's body has a stock minimum of 120px
 #: (`Pane` in vs/base/browser/ui/splitview/paneview), so a section can never be
@@ -3001,6 +3078,7 @@ async def _proxy(request):
             body = _inject_new_window_profile(body)  # after the list seed (it needs the names), before the order seed (it reads the payload)
             body = _inject_activity_order(body)
             body = _inject_chrome_style(body)  # the command centre at half width (command_center_scale)
+            body = _inject_quick_input_seed(body)  # the command palette opens centred, not over the title bar (quick_input_position)
             body = _inject_pane_min_query(body)  # the bundle URL carries the pane minimum (pane_min_body_px)
             # The App passes the dashboard's scheme on the frame URL (fresh at
             # every load); the file it also posts to is the fallback.

@@ -843,6 +843,7 @@ class Child:
             state = self._session(session_id)
             state.last_activity = _now()
             self._track_turn(state, update)
+            await self._track_autopilot(state, update)
             self._relay(state, {"kind": "update", "update": update})
         elif method in SPEC_EVENTS:
             await self.broadcast({"kind": "specEvent", "method": method, "params": params,
@@ -881,6 +882,39 @@ class Child:
                 state.turn_active = False
             elif status in ("in_progress", "waiting_on_user"):
                 state.turn_active = True
+
+    async def _track_autopilot(self, state, update):
+        """Mirror KAS's own ``autopilot`` config option into the flag that answers permissions.
+
+        KAS reports the option on every session it opens (``config_option_update``,
+        the first frame of a fresh session) and after every change, and ``on`` is
+        kiro-cli's own default. Until 0.38.6 only the hook's own ``configure`` set
+        ``state.autopilot``, so a session KAS resolved for a spec operation other
+        than a task run (generateDocument, createSpec, analyze) ran with KAS saying
+        ``on`` — the tab's toggle showed it — while this flag stayed off: Kiro's
+        Autopilot writes files without asking but still asks for shell commands,
+        and each of those parked as an approval card (seen 2026-11-29: ``cd …``
+        asked twice on a Generate design session, cleared only by toggling off
+        and on, which runs ``configure``). Now the flag follows what KAS reports,
+        so the toggle and the auto-answer agree whichever side set it; a flip to
+        ``on`` answers what is already parked, as ``set_autopilot`` does.
+        """
+        if update.get("sessionUpdate") != "config_option_update":
+            return
+        for option in update.get("configOptions") or []:
+            if not isinstance(option, dict) or option.get("id") != "autopilot":
+                continue
+            value = option.get("currentValue")
+            if value not in ("on", "off"):
+                continue
+            on = value == "on"
+            if on == state.autopilot:
+                continue
+            state.autopilot = on
+            if on:
+                for parked in [p for p in state.parked.values() if p.kind == "permission"]:
+                    chosen = first_allow(parked.payload.get("options") or [])
+                    await self.answer(parked.request_id, option_id=chosen, cancel=chosen is None)
 
     async def _on_request(self, method, params, rid):
         if method == PERMISSION_METHOD:

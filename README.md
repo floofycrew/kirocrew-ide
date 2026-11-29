@@ -162,7 +162,17 @@ does.
   Client Protocol. The tab's transcript, approval cards, question cards, Stop
   and the model / effort / Autopilot picks all work, but **KAS's own
   permissions and Autopilot apply, not KiroCrew's**, and steering is loaded by
-  Kiro itself. Sessions live in kiro-cli's store (`~/.kiro/sessions`); close
+  Kiro itself. The tab's **Autopilot** toggle means "no approval cards": on,
+  the hook answers every permission KAS asks with its first allow option
+  (Kiro's own Autopilot writes files without asking but still asks for shell
+  commands); the hook's flag follows KAS's own `autopilot` option, so a
+  session whose option reads *on* (kiro-cli's default) is answered too. Until
+  0.38.6 only the hook's own `configure` set that flag: a session resolved for
+  Generate design showed Autopilot on while every `cd …` still parked as a
+  card, cleared only by toggling off and on. A spec operation also runs with
+  the Autopilot pick its tab showed while starting (the composer's, sent to
+  the session before the operation), as on the gateway path. Sessions live in
+  kiro-cli's store (`~/.kiro/sessions`); close
   the laptop mid-turn and the turn keeps running; a reload replays what you
   missed. History lists them under *Kiro modes*; the mod's FloofyCrew page has
   a read-only table of them. Needs `kiro-cli login` on the gateway host;
@@ -195,6 +205,7 @@ the FloofyCrew page):
 | `engine.gallery` | `merged` (default), `openvsx` or `marketplace` |
 | `mermaid.enabled` | `false` leaves ```` ```mermaid ```` fences as code blocks |
 | `pane_min_body_px` | shortest a side-bar section can be dragged to (default 22, stock VS Code 120) |
+| `quick_input_position` | where the command palette (every quick pick) opens: `center` (default, 25% down, horizontally centred — VS Code's own *Align Quick Input Center*, seeded once per browser that never positioned it) or `top` (stock: over the title bar) |
 | `kas.idle_minutes` | minutes an idle `kiro-cli` child (Kiro modes) lives with no tab attached (default 30, `0` never) |
 | `kas.kiro_cli` | path of the kiro-cli the hook runs (default: PATH, then `~/.local/bin/kiro-cli`) |
 

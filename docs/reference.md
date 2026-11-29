@@ -106,7 +106,18 @@ the README names in one line.
   when it reaches 3:1 on the pill, else black or white by luminance; the
   accent for the lit `IDE` word and the count badge keep their theme colour
   only when it reads, so a light theme with a pale foreground (Tempest) no
-  longer paints the folder name in near-invisible grey.
+  longer paints the folder name in near-invisible grey. **The command palette
+  opens centred** (since 0.38.6): stock VS Code puts the quick input over the
+  title bar whenever the command centre is on (`quickPickTop = 6`), where its
+  600px box, starting 300px left of the window's centre, met the bar's chip as
+  soon as a folder name was long enough, and the chip (the layer sits above
+  the workbench) painted over the palette's first characters. VS Code's own
+  quick input is draggable with two snap positions, top and centre (25% of
+  the window's height, *Align Quick Input Center*), kept as browser state
+  (`workbench.quickInput.viewState`); the served page seeds the centre once
+  per browser, only when that browser never positioned the palette itself, so
+  a drag or a double-click reset of your own stands. `quick_input_position:
+  top` (mod config) keeps the stock placement.
 - **Profiles follow you.** The web workbench keeps the profile list in the
   browser, per origin, so a profile imported in the desktop app used to be
   missing in a browser tab (or after the app's storage moved) while its data
@@ -1007,6 +1018,7 @@ all four paths and the cancellations.
 | `idle_unload_minutes` | minutes an off-screen workspace document stays warm before it is unloaded (default 15, `0` never); set from the workspace menu's footer, route `POST settings/idle-unload {"minutes"}` |
 | `command_center_scale` | width of the title bar's command centre (the search pill) relative to the stock 38vw / 600px (default `0.5`, so half; `1` = stock width; floor 0.25). Served in the workbench page, so a reload applies it |
 | `pane_min_body_px` | the shortest a side-bar section (Specs, Steering, … and every other view) can be dragged to, in px of body under its 22px header (default `22`, one row; stock VS Code is `120`, which also turns the rewrite off). The stock minimum is a constructor default in the workbench bundle, so the proxy serves the bundle with it rewritten and versions the page's script URL with the value (a browser caches the stock bundle for a year). In a side bar too short for every section to have 142px, the stock value leaves every section at its minimum and VS Code disables every sash until one is collapsed |
+| `quick_input_position` | where the quick input (the command palette, every quick pick) opens: `center` (default) seeds VS Code's own centre alignment — 25% of the window's height, horizontally centred, the state `workbench.quickInput.viewState` holds after *Align Quick Input Center* — once per browser, and only in a browser that never positioned the palette itself (a drag, an alignment, a double-click reset all stand); `top` injects nothing and leaves the stock placement, over the title bar whenever the command centre is on. Served in the workbench page, so a reload applies it |
 | `engine.heap_mb` | V8 heap ceiling (MB) handed to the engine and every extension host through `NODE_OPTIONS --max-old-space-size` (default 8192; `0` leaves node's own ~4 GB). A ceiling, not a reservation. |
 | `engine.command` | full engine command template (`{port}` `{token}` `{folder}` `{auth}` `{basepath}` `{extensions}`) |
 | `engine.version` | pin the auto-installed openvscode-server version (default: latest release) |

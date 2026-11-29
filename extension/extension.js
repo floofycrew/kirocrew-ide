@@ -1143,6 +1143,11 @@ class ChatView {
    */
   async runKasSpec(op, args, { feature, dir, title, link, tab } = {}) {
     const root = this.sessions.projectPath();
+    // The Autopilot pick the prepared tab shows while starting (the composer's, as
+    // every new tab inherits it) is what the session runs with, as on the gateway
+    // path (dispatch → send → setTrust): read before openKas, whose attach replay
+    // overwrites the tab's settings with what KAS reports for the fresh session.
+    const wanted = tab && tab.settings ? Boolean(tab.settings.autopilot) : null;
     // Every spec action opens its own chat, so each operation resolves a FRESH KAS
     // session (Kiro's IDE does the same for executeTask and runAllTasks).
     const params = { strategy: "fresh", workspacePaths: [root] };
@@ -1152,6 +1157,11 @@ class ChatView {
     if (!sessionId) throw new Error("_kiro/spec/resolveSession returned no session");
     await vscode.commands.executeCommand("kirocrew.chat.focus").then(undefined, () => undefined);
     const t = await this.openKas(sessionId, { mode: "spec", title: title || ("Kiro spec" + (feature ? ": " + feature : "")), adopt: tab || null });
+    // Apply the pick before the operation runs: `configure` on the hook sets its own flag
+    // (the one that answers permissions) and KAS's option together. Always sent, not only
+    // on a difference: KAS's first report of the fresh session's option may still be in
+    // flight at attach time, so the tab's reading of it is not yet trustworthy here.
+    if (wanted !== null) await this.kasConfig(t, { autopilot: wanted });
     t.kind = "kas";
     t.spec = feature ? specTabRecord({ name: feature, dir: dir && dir.path !== undefined ? dir.path : dir }) : null;
     t.run = null;
