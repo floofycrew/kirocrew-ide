@@ -139,6 +139,19 @@ agent when it is not (the row says so). The spec actions follow the same rule:
 Run all and Analyze requirements run Kiro's real Spec engine, falling back to
 the gateway path when kiro-cli is unavailable or lacks a spec method.
 `kirocrew.specEngine: gateway` keeps every spec action on the mod's prompts.
+The phase commands — Write requirements / bugfix / design / tasks on a spec row
+or the Specs view's missing-document rows, and the spec editor's → Continue
+(**Write design**, **Write task list**) — are spec turns like Next document
+since 0.38.5: `generateDocument` (action create, or update when the document
+exists) on Kiro's engine, the mod's phase prompt with the sibling documents as
+`#file` context on the gateway. Until then they went straight to the gateway,
+so **Write design** opened a gateway session on the default agent while every
+other spec action ran in kiro-cli. Their guard follows the spec's document
+order: a design needs its requirements (or bugfix report) first, tasks the
+design, a design-first spec writes the design first (the old guard refused it).
+The leading document, when missing and bound for the gateway, asks for the
+feature idea first; on Kiro's engine the agent asks in the chat, as Kiro's IDE
+does.
 
 - **Kiro modes (kiro-cli)**: Kiro's real Spec, Quick Spec, Bug Fix and Plan
   engines, run in a `kiro-cli acp --agent-engine v3` child that the mod's hook

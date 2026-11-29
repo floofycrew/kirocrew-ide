@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.4",
+  "version": "0.38.5",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -82,11 +82,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "d1129dc6507d391bac5c6c725dab84ef9608b27696153aae0d3dda506495105f"
+      "sha256": "1a32544fdc205b50259e9e47514014559fe2f077ef772cb86d58980ee25eabf7"
     },
     {
       "path": "app/app.json",
-      "sha256": "dd06e4e307fb70494b4c28e9313573e5230436a8030e5aaf9ed8ef0474540610"
+      "sha256": "821e55cafada3544d6b77e7bc8ff260fe806851bc51cf86a4d4954ac672fe3ac"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -106,7 +106,7 @@
     },
     {
       "path": "extension/extension.js",
-      "sha256": "237453aac95904bc56aba209bf87e12c15c9e4df26a34820edfb577079a3c3da"
+      "sha256": "ac94b3f49f2b4aa7d9b324011f5f17399b3b63397104b9329138a56ea5122fef"
     },
     {
       "path": "extension/media/fox.svg",
@@ -118,7 +118,7 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "81291e4b82c400c7b5c4eb2cb9df1b8d3e5094e58dc7e16976fe9d5136bacf69"
+      "sha256": "29f13d1547636cf45e40b994fd7e7804d6a2f41b15612f6061cfb9f40b34278c"
     },
     {
       "path": "hook/__init__.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "f689ba6582cdc7fbe9e5108154f4ebaec25cca74077868b111089b0de61220dd"
+      "sha256": "e609b671713d27568517f683d692f9e830d9af58a9dfff0e1ae303571af75a30"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -463,6 +463,10 @@
     {
       "path": "tests/spec_model.test.mjs",
       "sha256": "e42e887865c0781f484b061ccec7c4de123b9008f739df2cedcb055f5902b406"
+    },
+    {
+      "path": "tests/spec_phase.test.mjs",
+      "sha256": "82171c9285f2eac1756d00f832e6586f6edfb337244e17c730ccaa8b986102f6"
     },
     {
       "path": "tests/spec_preview.test.mjs",
