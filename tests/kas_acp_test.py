@@ -131,8 +131,45 @@ async def test_folder_refusal(h):
         await kas.dispatch_op(m, link, {"op": "hello", "folder": h.other})
         raise AssertionError("hello for a folder the engine has not open must fail")
     except kas.AcpError as error:
-        assert h.other in error.message and "not open" in error.message, error.message
+        assert h.other in error.message and "not one the IDE has open" in error.message, error.message
+        assert h.ws in error.message, "the refusal names the open workspaces so the reader can act: %s" % error.message
+        assert "Open the folder itself" in error.message, error.message
     assert not m.children, "no child may be spawned for a refused folder"
+    # A .code-workspace the engine has open: each of its roots counts as open (the window reports them as workspaceFolders).
+    ws_file = os.path.join(h.tmp, "proj", "proj.code-workspace")
+    os.makedirs(os.path.dirname(ws_file), exist_ok=True)
+    root_a = os.path.join(h.tmp, "proj"); root_b = os.path.join(h.tmp, "elsewhere"); os.makedirs(root_b, exist_ok=True)
+    with open(ws_file, "w", encoding="utf-8") as fh:
+        json.dump({"folders": [{"name": "proj", "path": "."}, {"path": root_b}, {"nopath": True}]}, fh)
+    assert kas.workspace_file_roots(ws_file) == [kas.real_folder(root_a), kas.real_folder(root_b)], kas.workspace_file_roots(ws_file)
+    assert kas.workspace_file_roots(h.ws) == [] and kas.workspace_file_roots(os.path.join(h.tmp, "missing.code-workspace")) == []
+    with open(os.path.join(h.tmp, "bad.code-workspace"), "w", encoding="utf-8") as fh:
+        fh.write("{not json")
+    assert kas.workspace_file_roots(os.path.join(h.tmp, "bad.code-workspace")) == []
+    m2 = h.manager(workspaces=[h.ws, ws_file])
+    assert m2.validate_folder(root_b) == kas.real_folder(root_b), "a root of an open workspace file is open"
+    assert m2.validate_folder(root_a) == kas.real_folder(root_a)
+    # The window's own workspace file (hello.workspaceFile): its root is accepted even when the engine
+    # lists a folder beneath it (the Brazil layout: <pkg>/<pkg>.code-workspace with "." while the engine
+    # has <pkg>/src/<pkg> open; 2026-11-29).
+    m3 = h.manager(workspaces=[os.path.join(root_a, "src", "pkg")])
+    try:
+        m3.validate_folder(root_a)
+        raise AssertionError("the parent alone is not open")
+    except kas.AcpError:
+        pass
+    assert m3.validate_folder(root_a, ws_file) == kas.real_folder(root_a), "with the window's workspace file naming it as a root, it is"
+    try:
+        m3.validate_folder(root_b, h.ws)
+        raise AssertionError("a workspace file that does not name the folder changes nothing")
+    except kas.AcpError:
+        pass
+    kas.validate_frame({"op": "hello", "folder": root_a, "workspaceFile": ws_file})
+    try:
+        kas.validate_frame({"op": "hello", "folder": root_a, "workspaceFile": 3})
+        raise AssertionError("workspaceFile must be a string")
+    except kas.AcpError:
+        pass
     # frame validation: unknown op, wrong types
     for bad in ({"op": "nope"}, {"op": "prompt", "sessionId": 3, "blocks": []}, {"op": "attach", "sessionId": "s", "since": "1"}, []):
         try:

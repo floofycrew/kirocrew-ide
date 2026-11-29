@@ -142,7 +142,10 @@ the gateway path when kiro-cli is unavailable or lacks a spec method.
 
 - **Kiro modes (kiro-cli)**: Kiro's real Spec, Quick Spec, Bug Fix and Plan
   engines, run in a `kiro-cli acp --agent-engine v3` child that the mod's hook
-  owns on the gateway host, one per open workspace, spoken to over the Agent
+  owns on the gateway host, one per open workspace (a folder the IDE has
+  open, or a root of an open `.code-workspace`; a window opened on a workspace
+  file whose root is not itself in the IDE's list still gets its engine, the
+  file travelling with the request, since 0.38.4), spoken to over the Agent
   Client Protocol. The tab's transcript, approval cards, question cards, Stop
   and the model / effort / Autopilot picks all work, but **KAS's own
   permissions and Autopilot apply, not KiroCrew's**, and steering is loaded by

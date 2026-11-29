@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.3",
+  "version": "0.38.4",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -82,11 +82,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "addac103f3b09b794569de20f927f906f2688f91ccc33d797375c916b8fde565"
+      "sha256": "d1129dc6507d391bac5c6c725dab84ef9608b27696153aae0d3dda506495105f"
     },
     {
       "path": "app/app.json",
-      "sha256": "5bcf02555ca1b9a24c05db80cfa5cdca9b944a468482303078d335f10a15274e"
+      "sha256": "dd06e4e307fb70494b4c28e9313573e5230436a8030e5aaf9ed8ef0474540610"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -106,7 +106,7 @@
     },
     {
       "path": "extension/extension.js",
-      "sha256": "11c1d2b1d892f83e1b79909df8043081d6d765c40960fa5e786c5a6815fb7d46"
+      "sha256": "237453aac95904bc56aba209bf87e12c15c9e4df26a34820edfb577079a3c3da"
     },
     {
       "path": "extension/media/fox.svg",
@@ -118,7 +118,7 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "5430d441beea48f5b4f1254fc4b90b3d2fedd35eae479e499ffdbe52cdcddc15"
+      "sha256": "81291e4b82c400c7b5c4eb2cb9df1b8d3e5094e58dc7e16976fe9d5136bacf69"
     },
     {
       "path": "hook/__init__.py",
@@ -134,7 +134,7 @@
     },
     {
       "path": "hook/kas.py",
-      "sha256": "f29565ec9c319d8970685280cde5375b01c2893cfda8b0c1660f58596fbbc76b"
+      "sha256": "2bddfa22751c82e984aa6b26af602707052298a835679921a0889f7b2e0a0b8f"
     },
     {
       "path": "preview/extension.js",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "0a1da66029a6ee3909c6bcdb87633610823749a379475a553851d249ba01b49c"
+      "sha256": "f689ba6582cdc7fbe9e5108154f4ebaec25cca74077868b111089b0de61220dd"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -366,11 +366,11 @@
     },
     {
       "path": "tests/kas_acp_test.py",
-      "sha256": "0efaaca48d4c9406711a1b93c10692a142f35139a6740678a4af48ad2c58f507"
+      "sha256": "40a6cf6cb816318512f73c574ba14d48cfd8347a3bc1a9fd9719379eb132f1b9"
     },
     {
       "path": "tests/kas_adapter.test.mjs",
-      "sha256": "5d4fa86500a85652d0fc3912b16fa13f7c9a187988b0fe6e2636163775d5492b"
+      "sha256": "503c312a069c1ecc9a6cc37aae601aa92bf00bd531daf3cde4f00f162ae142ae"
     },
     {
       "path": "tests/kas_link_test.py",

@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -402,4 +403,11 @@ test("History: Kiro-mode rows of this workspace, newest first as given, with mod
   assert.match(items[2].detail, /kiro-cli's own store/);
   assert.match(items[2].description, /detached/);
   assert.deepEqual(kasHistoryItems(null, "/w", () => false), []);
+});
+
+test("the Kas_Link's hello carries the window's .code-workspace when there is one (the hook accepts its roots as open)", () => {
+  const src = fs.readFileSync(path.join(here, "..", "extension", "extension.js"), "utf8");
+  const start = src.indexOf("class KasLink"), block = src.slice(start, src.indexOf("\n}\n", start));
+  assert.ok(block.includes('const workspaceFile = vscode.workspace.workspaceFile && vscode.workspace.workspaceFile.scheme !== "untitled" ? vscode.workspace.workspaceFile.path : undefined;'), "an untitled (unsaved) workspace has no file to name");
+  assert.ok(block.includes('this.request(Object.assign({ op: "hello", folder: this.folder }, workspaceFile ? { workspaceFile } : {}))'), "the field rides along only when set, so an older hook's frame check is untouched");
 });

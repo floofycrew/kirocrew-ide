@@ -129,6 +129,33 @@ def real_folder(folder):
     return os.path.realpath(os.path.expanduser(str(folder))).rstrip("/") or "/"
 
 
+WORKSPACE_FILE_SUFFIX = ".code-workspace"
+
+
+def workspace_file_roots(path):
+    """The real root folders a ``.code-workspace`` file names (``folders[].path``, relative to the file); ``[]`` for anything else.
+
+    A workbench window opened on a workspace file reports those roots as its
+    ``workspaceFolders``; a ``.code-workspace`` the engine has open therefore
+    has every one of them "open" for KAS's purpose. Unreadable or malformed
+    files, and entries without a ``path``, yield nothing (never an exception).
+    """
+    if not isinstance(path, str) or not path.endswith(WORKSPACE_FILE_SUFFIX) or not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            document = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    roots = []
+    base = os.path.dirname(path)
+    for entry in (document.get("folders") if isinstance(document, dict) else None) or []:
+        rel = entry.get("path") if isinstance(entry, dict) else None
+        if isinstance(rel, str) and rel.strip():
+            roots.append(real_folder(os.path.join(base, os.path.expanduser(rel))))
+    return roots
+
+
 def ws_hashes(folder):
     """Every workspace hash a folder may sit under in KAS's stores, the spelling KAS was given first.
 
@@ -1097,21 +1124,47 @@ class KasManager:
 
     # -- children ----------------------------------------------------------
 
-    def validate_folder(self, folder):
-        """The real path of ``folder`` if the engine has it open, else :class:`AcpError` (requirement 1.3 / 9.4)."""
+    def validate_folder(self, folder, workspace_file=None):
+        """The real path of ``folder`` if the engine has it open, else :class:`AcpError` (requirement 1.3 / 9.4).
+
+        "Open" means the folder itself is one of the engine's workspaces, or the
+        folder is a ROOT of a ``.code-workspace`` file the engine has open: the
+        workbench reports a workspace file's roots as ``workspaceFolders``, and the
+        bridge hands KAS the first of them, which is not the path the layer recorded.
+        Seen 2026-11-29: ``<pkg>.code-workspace`` with ``{"path": "."}`` opened from a
+        Brazil layout reported ``/…/CloudwatchIEMDashboardGenerator`` while the engine
+        listed ``…/src/CloudwatchIEMDashboardGenerator``; the refusal read "folder is
+        not open in the IDE engine", true and useless. A folder that is neither is
+        refused with the open workspaces named, so the reader can act.
+        """
         if not isinstance(folder, str) or not folder.strip():
             raise AcpError(INVALID_PARAMS, "folder required")
         wanted = real_folder(folder)
-        open_dirs = {real_folder(f) for f in (self.workspaces() or []) if f}
+        open_entries = [f for f in (self.workspaces() or []) if f]
+        open_dirs = set()
+        for entry in open_entries:
+            real = real_folder(entry)
+            open_dirs.add(real)
+            for root in workspace_file_roots(real):
+                open_dirs.add(root)
+        if wanted not in open_dirs and workspace_file and any(root == wanted for root in workspace_file_roots(real_folder(workspace_file))):
+            # The window is a .code-workspace whose root is `folder`; the engine lists the folder
+            # the layer opened the file from (a Brazil package under it). The window's own root is
+            # what the user is working in, so KAS runs there.
+            open_dirs.add(wanted)
         if wanted not in open_dirs:
-            raise AcpError(INVALID_PARAMS, "folder is not open in the IDE engine: %s" % folder)
+            shown = ", ".join(open_entries) if open_entries else "none"
+            raise AcpError(INVALID_PARAMS,
+                           "Kiro's engine runs per open workspace, and this window's folder is not one the IDE has open: %s. "
+                           "Open workspaces: %s. Open the folder itself (the IDE's workspace menu, or the App page), "
+                           "or open the .code-workspace file through the IDE's picker, then start the Spec tab again." % (folder, shown))
         return wanted
 
     def child_for(self, folder):
         return self.children.get(ws_hash(real_folder(folder)))
 
-    async def get_or_spawn(self, folder):
-        real = self.validate_folder(folder)
+    async def get_or_spawn(self, folder, workspace_file=None):
+        real = self.validate_folder(folder, workspace_file)
         key = ws_hash(real)
         lock = self.spawn_locks.setdefault(key, asyncio.Lock())
         async with lock:
@@ -1380,6 +1433,9 @@ def validate_frame(frame):
             raise AcpError(INVALID_PARAMS, "%s.%s too long" % (op, name))
     if "since" in frame and not isinstance(frame["since"], int):
         raise AcpError(INVALID_PARAMS, "since must be an integer")
+    # hello's optional workspaceFile: the .code-workspace the window was opened on, when it was.
+    if frame.get("workspaceFile") is not None and not isinstance(frame["workspaceFile"], str):
+        raise AcpError(INVALID_PARAMS, "workspaceFile must be a string")
     ref = frame.get("ref")
     if ref is not None and not isinstance(ref, (str, int)):
         raise AcpError(INVALID_PARAMS, "ref must be a string or number")
@@ -1444,7 +1500,7 @@ async def dispatch_op(manager, link, frame):
     op = frame["op"]
     ref = frame.get("ref")
     if op == "hello":
-        child = await manager.get_or_spawn(frame["folder"])
+        child = await manager.get_or_spawn(frame["folder"], frame.get("workspaceFile"))
         if link.child is not None and link.child is not child:
             link.child.links.discard(link)
         link.child = child

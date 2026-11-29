@@ -9543,7 +9543,11 @@ class KasLink {
     this.ws = ws;
     ws.onopen = () => {
       this.delay = 1000;
-      this.request({ op: "hello", folder: this.folder }).then((reply) => {
+      // A window opened on a .code-workspace reports the file's roots as its folders; the hook
+      // checks the folder against the engine's open workspaces and accepts a root of the window's
+      // workspace file too, so the file travels with the hello when there is one.
+      const workspaceFile = vscode.workspace.workspaceFile && vscode.workspace.workspaceFile.scheme !== "untitled" ? vscode.workspace.workspaceFile.path : undefined;
+      this.request(Object.assign({ op: "hello", folder: this.folder }, workspaceFile ? { workspaceFile } : {})).then((reply) => {
         this.hello = reply;
         this.state = "open";
         for (const w of this.waiters.splice(0)) w.resolve(reply);
