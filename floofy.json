@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.6",
+  "version": "0.38.8",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -82,11 +82,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "dd9f9141d43ebd66462c34dc8fc5109ddb4b71d6339422a85d657bbf9e4b4147"
+      "sha256": "298786e4fc393d26d07239208dfd9aecf012094bdb4fc21bc6624b24a6592155"
     },
     {
       "path": "app/app.json",
-      "sha256": "2be963865c7a34c60b2f30db23babbbf3134e8f0ff99823efb3a4cbe14cd37ac"
+      "sha256": "a23b12673c837f8d163e17f8715d1774afeca25232cd05123ede032c5af85004"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -102,11 +102,11 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "7c6abe3845e43832b038faff4ad26c6e6d5888b229c4dbc0ee4356a9ba885033"
+      "sha256": "5f3fbdd13028276090e9c1914f8f3763a98d7f17e39c48246e6c3a90b6053a16"
     },
     {
       "path": "extension/extension.js",
-      "sha256": "613fc4e940359523cc20eb493baf287aa7f477db12868c6f8acc79a5ecdf2311"
+      "sha256": "bfacdd2cf38807e4e21376e57c5b0971884f36aeb846bb5a2e7e653770a873b1"
     },
     {
       "path": "extension/media/fox.svg",
@@ -118,7 +118,7 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "9744fb85420afdf3c5d2396c7a3b30e438c521aa97a74e5576b830b99258bacf"
+      "sha256": "d8b6cad0f7de394c48cf01f1cf41276ec0206b3cce717c3245f6cb4ab5b4b212"
     },
     {
       "path": "hook/__init__.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "9dd8802032df2083b435aa8c430cfc2e7d6a1b1e91f8787a590b90f7fef1218b"
+      "sha256": "66178d6e47cdb5a1695ea4048d5ab4ed0c9d947ef72c582c51cae17ed3732c58"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -291,6 +291,10 @@
     {
       "path": "tests/e2e/probe_review_comments.py",
       "sha256": "aeacf57b0e89481aab38129082f7ac6d7b8852690e98f3db21db35aea13989a1"
+    },
+    {
+      "path": "tests/e2e/probe_spec_action_buttons.py",
+      "sha256": "a8a8851bb525184ad48b2327426c69c7857d8449a679965cf3d194f323914f55"
     },
     {
       "path": "tests/e2e/probe_spec_editor.py",
@@ -455,6 +459,10 @@
     {
       "path": "tests/smoke_test.py",
       "sha256": "0af2adc8bc063e2d00b3d21caca9bb22a99e4384aef1bacb845748182cebdc60"
+    },
+    {
+      "path": "tests/spec_action_links.test.mjs",
+      "sha256": "972e7b1d72c88b6865862b22e70dfe3eca664c2b45c40f33718eeb63a77225a8"
     },
     {
       "path": "tests/spec_diagnostics.test.mjs",

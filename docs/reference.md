@@ -406,6 +406,40 @@ rendered view) adds review comments on top.
   document** and **Next document** are in the palette as well. Each of these
   turns reuses the spec's own chat tab when it is idle and attaches the sibling
   documents as `#file` context.
+- **"You can now:" buttons.** Kiro's Spec agent ends a requirements, design or
+  bugfix phase with a list of next steps on its own `kiro-spec://` protocol
+  (`create?featureName=…&documentType=design|tasks|requirements`,
+  `spec?featureName=…&action=analyze|runTasks[&makeAllRequired=true]`), which
+  Kiro's IDE shows as clickable purple text. Since 0.38.7 the chat (and the
+  spec editor) draws each as a button in the workbench's secondary-button
+  colours — **Generate Tech Design**, **Generate Task List**, **Analyze
+  Requirements**, **Run required tasks**, … — and a click runs the matching
+  Specs-view command on the named spec: the phase command (a step the agent
+  offered skips the "write X first" guard, so **Generate Task List** right
+  after the requirements works as it does in Kiro, the tasks prompt naming the
+  design only when it exists), Analyze requirements, Run all (optional tasks
+  too with `makeAllRequired`). Any transcript shows them, live or replayed from
+  history; a list of nothing but buttons loses its bullets. The gateway's own
+  phase prompts ask the Spec agent for the same closing (Kiro's table of links
+  per workflow and phase; after tasks, Kiro's "The spec is ready for
+  implementation!" sentence instead), so the buttons appear on either engine.
+  A link naming a spec this workspace lacks, or one that is not Kiro's (the
+  prompt's own `FEATURE-NAME` placeholders included), is a warning. Two
+  workspace folders with a spec of the same name: the chat's folder wins, the
+  spec editor's document decides for its page. **A file name is a mention, not
+  an offer** (0.38.8): the agent also names a document it wrote with the same
+  protocol — "Created [tasks.md](kiro-spec://create?featureName=X&documentType=tasks)"
+  (seen 146 times across the sessions on one desk, for all four documents) —
+  and 0.38.7 drew that as a button whose click started an "Update the tasks for
+  X" session. A `create` link whose label is `requirements.md`, `design.md`,
+  `tasks.md` or `bugfix.md` (any case, a path prefix allowed) is now the file's
+  own link, `.kiro/specs/<spec>/<documentType>.md` relative to the workspace,
+  opened like every other path in the transcript; an action label on the same
+  URL stays a button. And a `create` button for a document that is already
+  written opens the document instead of generating or updating it, which is
+  what Kiro's IDE does (`specDocumentCommand`: create on a populated target
+  just opens it); only the Specs view's own Write rows run an update turn on an
+  existing document.
 - **Task ↔ session links.** Start task and Run all tasks record which session
   ran which tasks (`kirocrew.taskSessionLinks` in workspace state, the 200 most
   recent, with the turn's outcome: ok, error or stopped). **View session** — a

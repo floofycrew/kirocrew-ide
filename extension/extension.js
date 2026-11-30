@@ -1218,6 +1218,8 @@ class ChatView {
       if (msg.type === "composerHeight") { await this.context.workspaceState.update("kirocrew.composerHeight", Number(msg.px) || 0); return; }
       if (msg.type === "steering") { await this.pushSteering(); return; }
       if (msg.type === "steeringOpen" && msg.path) { await openPathLink(msg.path); return; }
+      // A kiro-spec:// button in a transcript (Kiro's "You can now:" links): the matching spec command.
+      if (msg.type === "specAction" && msg.url) { await runSpecActionLink(msg.url, { preferRoot: this.sessions.projectPath() }); return; }
       if (msg.type === "steeringPick" && msg.name) {
         const d = (await listSteering(this.sessions.projectPath())).find((x) => x.name === msg.name);
         if (d) this.post({ type: "context", id: msg.id != null ? msg.id : this.active, item: await steeringContext(d, "picked") });
@@ -3648,6 +3650,11 @@ function chatHtml(foxUri) {
  .rc-body{margin:0;padding:6px 10px 8px;border-top:1px solid var(--vscode-widget-border,var(--vscode-panel-border,rgba(128,128,128,.35)));font-family:var(--vscode-editor-font-family);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;color:var(--vscode-foreground)}
  .rc-body[hidden]{display:none}
  a.path,a.link{color:var(--vscode-textLink-foreground);text-decoration:none;cursor:pointer}a.path:hover,a.link:hover{text-decoration:underline}
+ /* Kiro's kiro-spec:// next-step links ("You can now: Generate Tech Design …") as buttons; a list of nothing but buttons loses its bullets. */
+ a.spec-action{display:inline-block;margin:2px 6px 2px 0;padding:3px 10px;border-radius:4px;border:1px solid var(--vscode-button-border,transparent);background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);font-weight:500;line-height:1.4;text-decoration:none;cursor:pointer;user-select:none}
+ a.spec-action:hover{background:var(--vscode-button-secondaryHoverBackground)}a.spec-action:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+ a.spec-action.busy{opacity:.6;pointer-events:none}
+ .md li:has(> a.spec-action:only-child){list-style:none;margin-left:-20px}
  .assistant{white-space:normal}
  .md p{margin:0 0 6px}.md p:last-child{margin-bottom:0}
  .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{margin:8px 0 4px;line-height:1.3;font-weight:600}.md h1{font-size:1.3em}.md h2{font-size:1.18em}.md h3{font-size:1.08em}.md h4,.md h5,.md h6{font-size:1em}
@@ -4439,9 +4446,10 @@ lbOpen.onclick=()=>{ if(lbOpen.dataset.path) vscode.postMessage({type:'open', id
 document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && lightbox.classList.contains('on')){ e.preventDefault(); lightboxHide(); } });
 document.addEventListener('click', (e)=>{ const im=e.target.closest && e.target.closest('.user .att img, .md img.mdimg, .chip.img img'); if(!im || !im.src) return; e.preventDefault(); lightboxShow(im.src, im.dataset.name||im.getAttribute('alt')||'', im.dataset.path||''); });
 document.addEventListener('click', (e)=>{
-  const a = e.target.closest && e.target.closest('a.path, a.link, button.copy');
+  const a = e.target.closest && e.target.closest('a.path, a.link, a.spec-action, button.copy');
   if(!a) return;
   e.preventDefault();
+  if(a.dataset.specAction){ a.classList.add('busy'); setTimeout(()=>a.classList.remove('busy'), 4000); vscode.postMessage({type:'specAction', id:active, url:a.dataset.specAction, label:a.textContent||''}); return; }
   if(a.classList.contains('copy')){ const pre = a.closest('.codeblock').querySelector('pre'); const txt = pre ? pre.textContent : '';
     const done = ()=>{ a.textContent='Copied'; setTimeout(()=>{ a.textContent='Copy'; }, 1200); };
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, ()=>vscode.postMessage({type:'copy', text:txt})); else vscode.postMessage({type:'copy', text:txt}); done(); return; }
@@ -8722,19 +8730,49 @@ function phasePrompt(phase, spec, extra) {
   const req = dir + "/" + requirementsFileOf(spec.config);
   if (phase === "requirements") {
     return rules + "\n\nPHASE: REQUIREMENTS. Write or refine " + dir + "/requirements.md for this feature: " + (extra || "(see the existing draft)") +
-      ". Cover every user-facing behaviour and edge case as numbered requirements with EARS acceptance criteria. Do not write design or tasks yet. When the file is written, summarise the requirements list.";
+      ". Cover every user-facing behaviour and edge case as numbered requirements with EARS acceptance criteria. Do not write design or tasks yet. When the file is written, summarise the requirements list." + specNextLinks("requirements", spec);
   }
   if (phase === "bugfix") {
     return rules + "\n\nPHASE: BUG REPORT. Write or refine " + dir + "/bugfix.md for this bug: " + (extra || "(see the existing draft)") +
-      ". State the observed behaviour, the expected behaviour, how to reproduce it, the suspected root cause with the evidence you found in the code, and numbered requirements with EARS acceptance criteria for the fix (the bug no longer occurs; nothing that works today regresses). Do not write design or tasks yet. When the file is written, summarise it.";
+      ". State the observed behaviour, the expected behaviour, how to reproduce it, the suspected root cause with the evidence you found in the code, and numbered requirements with EARS acceptance criteria for the fix (the bug no longer occurs; nothing that works today regresses). Do not write design or tasks yet. When the file is written, summarise it." + specNextLinks("bugfix", spec);
   }
   if (phase === "design") {
-    return rules + "\n\nPHASE: DESIGN. Read " + req + " and write " + dir + "/design.md: overview, architecture, components and interfaces, data models, error handling, testing strategy, and a requirement-to-design traceability list. Investigate the codebase first so the design fits what exists. Do not write tasks yet.";
+    return rules + "\n\nPHASE: DESIGN. Read " + req + " and write " + dir + "/design.md: overview, architecture, components and interfaces, data models, error handling, testing strategy, and a requirement-to-design traceability list. Investigate the codebase first so the design fits what exists. Do not write tasks yet." + specNextLinks("design", spec);
   }
   if (phase === "tasks") {
-    return rules + "\n\nPHASE: TASKS. Read " + req + " and " + dir + "/design.md and write " + dir + "/tasks.md: a numbered checkbox implementation plan of small, verifiable coding tasks in dependency order, each with a `_Requirements:` trace line, ending in wiring/integration tasks so nothing is left dangling. Every task must be something an agent can do by editing code and running tests.";
+    // The design is named only when it exists: Kiro's own "Generate Task List" is offered right
+    // after the requirements, and a prompt that reads a file that is not there sends the agent hunting.
+    const hasDesign = !spec.present || spec.present["design.md"];
+    const sources = hasDesign ? req + " and " + dir + "/design.md" : req + " (there is no " + dir + "/design.md yet: derive the plan from the requirements, and write the design first only if the plan cannot be made without it)";
+    return rules + "\n\nPHASE: TASKS. Read " + sources + " and write " + dir + "/tasks.md: a numbered checkbox implementation plan of small, verifiable coding tasks in dependency order, each with a `_Requirements:` trace line, ending in wiring/integration tasks so nothing is left dangling. Every task must be something an agent can do by editing code and running tests." + specNextLinks("tasks", spec);
   }
   throw new Error("unknown phase " + phase);
+}
+
+/**
+ * Kiro's own closing of a phase, for the gateway's Spec_Agent (pure): the
+ * "You can now:" list of kiro-spec:// links the Spec agent in kiro-cli ends
+ * with, per workflow and phase (its system prompt's "Navigation Links by
+ * Workflow and Phase" table), so the mod's buttons appear on the gateway path
+ * too; after tasks, Kiro's own sentence instead of links. Returns the
+ * instruction to append to a phase prompt ('' for a phase the table does not
+ * close with anything).
+ */
+function specNextLinks(phase, spec) {
+  const name = spec && spec.name;
+  if (!name) return "";
+  const link = (label, doc) => "- [" + label + "](kiro-spec://create?featureName=" + name + "&documentType=" + doc + ")";
+  const analyze = "- [Analyze Requirements](kiro-spec://spec?featureName=" + name + "&action=analyze)";
+  const design = link("Generate Tech Design", "design"), tasks = link("Generate Task List", "tasks"), requirements = link("Generate Requirements", "requirements");
+  const bugfix = spec.config && spec.config.specType === "bugfix";
+  const designFirst = !bugfix && spec.config && spec.config.workflowType === "design-first";
+  let links = null;
+  if (phase === "tasks") return "\n\nWhen the file is written, do not offer navigation links; tell the user: \"The spec is ready for implementation! You can now start running individual tasks or use the Run All Tasks button to queue up the entire Task List.\"";
+  if (bugfix) links = phase === "bugfix" ? [design, tasks] : phase === "design" ? [tasks] : null;
+  else if (designFirst) links = phase === "design" ? [tasks, requirements] : phase === "requirements" ? [tasks, analyze] : null;
+  else links = phase === "requirements" ? [design, tasks, analyze] : phase === "design" ? [tasks] : null;
+  if (!links) return "";
+  return "\n\nWhen the file is written, end your reply with the line `You can now:` followed by exactly this markdown list (the links are Kiro's spec actions and render as buttons):\n" + links.join("\n");
 }
 
 // ---- Spec turns: the one request builder behind the title-bar actions, the
@@ -9909,11 +9947,14 @@ function specPhaseIdeaPrompt(file) {
  * does. Returns sendSpecTurn's `{ key, reused }`, or null when nothing was
  * sent.
  */
-async function writeSpecPhase(phase, spec, chat) {
+async function writeSpecPhase(phase, spec, chat, { force = false } = {}) {
   const turn = specPhaseTurn(phase, spec);
   const stem = (f) => String(f).replace(/\.md$/, "");
   if (!turn) { void vscode.window.showWarningMessage(stem(phase) + " is not a document of the spec " + (spec && spec.name) + "."); return null; }
-  if (turn.blocked) { void vscode.window.showWarningMessage("Write " + stem(turn.blocked) + " first — " + stem(turn.file) + " is derived from it."); return null; }
+  // `force`: the step was the agent's own offer (a kiro-spec:// link), so a missing
+  // predecessor is no bar — Kiro's engine writes the ones it needs first ("Create the
+  // requirements and then the design and then the tasks"), the gateway prompt names what exists.
+  if (turn.blocked && !force) { void vscode.window.showWarningMessage("Write " + stem(turn.blocked) + " first — " + stem(turn.file) + " is derived from it."); return null; }
   const opts = { dir: spec.dir };
   const leading = documentOrder(spec.config)[0] === turn.file;
   if (turn.kind === "generate" && leading && (await chat.specEngine()) !== "kas") {
@@ -9922,6 +9963,81 @@ async function writeSpecPhase(phase, spec, chat) {
     opts.idea = String(idea).trim();
   }
   return chat.sendSpecTurn(spec.name, turn.kind, turn.file, opts);
+}
+
+// ---- Kiro's "You can now:" links. The Spec agent in kiro-cli ends a
+// requirements, design or bugfix phase with a list of next steps on its own
+// protocol (its system prompt, read on kiro-cli 3.7.1):
+//   kiro-spec://create?featureName=<spec>&documentType=requirements|design|tasks  (bugfix seen too)
+//   kiro-spec://spec?featureName=<spec>&action=analyze|runTasks[&makeAllRequired=true]
+// "These links render as clickable purple text that invokes the appropriate
+// spec command." Here mdToHtml draws them as buttons and the page posts the
+// click as `specAction`; the three functions below turn the link into the
+// Specs view's own command on the named spec.
+
+const SPEC_LINK_RE = /^kiro-spec:\/\/(create|spec)(?:\?([^#]*))?(?:#.*)?$/i;
+const SPEC_LINK_ACTIONS = ["analyze", "runTasks"];
+
+/** A kiro-spec:// link → { op: "create", feature, documentType } | { op: "spec", feature, action, makeAllRequired }; null for anything else (pure). */
+function parseSpecActionLink(url) {
+  const m = String(url || "").trim().match(SPEC_LINK_RE);
+  if (!m) return null;
+  let params;
+  try { params = new URLSearchParams(m[2] || ""); } catch { return null; }
+  const feature = String(params.get("featureName") || "").trim();
+  if (!feature) return null;
+  const op = m[1].toLowerCase();
+  if (op === "create") {
+    const documentType = String(params.get("documentType") || "").trim().toLowerCase().replace(/\.md$/, "");
+    return SPEC_NAV_DOCUMENTS.includes(documentType) ? { op, feature, documentType } : null;
+  }
+  const action = String(params.get("action") || "").trim();
+  if (!SPEC_LINK_ACTIONS.includes(action)) return null;
+  if (action === "analyze") return { op, feature, action };
+  return { op, feature, action, makeAllRequired: /^(true|1|yes)$/i.test(String(params.get("makeAllRequired") || "")) };
+}
+
+/** The Specs view command a parsed link runs (pure): the phase command of the document, analyze, or run all (optional tasks too with makeAllRequired). */
+function specActionCommand(parsed) {
+  if (!parsed) return null;
+  if (parsed.op === "create") return "kirocrew.spec." + parsed.documentType;
+  if (parsed.action === "analyze") return "kirocrew.spec.analyze";
+  if (parsed.action === "runTasks") return parsed.makeAllRequired ? "kirocrew.spec.runAllOptional" : "kirocrew.spec.runAll";
+  return null;
+}
+
+/** The spec a link names among `specs` (pure): the one under `preferRoot` when two workspace folders hold the name, else the first. */
+function specForActionLink(specs, feature, preferRoot) {
+  const matches = (specs || []).filter((s) => s && s.name === feature);
+  const root = preferRoot ? String(preferRoot).replace(/\/+$/, "") + "/" : "";
+  return (root && matches.find((s) => s.dir && String(s.dir.path !== undefined ? s.dir.path : s.dir).startsWith(root))) || matches[0] || null;
+}
+
+/**
+ * Run a kiro-spec:// link clicked in a transcript or the spec editor: the
+ * command of `specActionCommand` on the spec `featureName` names, with the
+ * node shape the Specs view passes and `offered: true` — the agent proposed
+ * the step itself, so a phase command skips its predecessor guard
+ * (writeSpecPhase `force`). A link that is not Kiro's, or names a spec this
+ * workspace lacks, is a warning. Returns { command, spec } or null.
+ */
+async function runSpecActionLink(url, { preferRoot = "" } = {}) {
+  const parsed = parseSpecActionLink(url);
+  const command = specActionCommand(parsed);
+  if (!command) { void vscode.window.showWarningMessage("KiroCrew: not a spec action link: " + clip(String(url || ""), 120)); return null; }
+  const spec = specForActionLink(await listSpecs(), parsed.feature, preferRoot);
+  if (!spec) { void vscode.window.showWarningMessage("KiroCrew: the spec `" + parsed.feature + "` is not in this workspace (.kiro/specs/" + parsed.feature + "/)."); return null; }
+  // A `create` link for a document that is already written opens the document, as Kiro's
+  // IDE does (its specDocumentCommand: create on a populated target just opens it) — never
+  // an "Update the tasks" session the user did not ask for. The Specs view's own Write
+  // rows keep their update turn; this is the agent's link only.
+  if (parsed.op === "create" && spec.present && spec.present[parsed.documentType + ".md"]) {
+    const path = (spec.dir.path !== undefined ? spec.dir.path : String(spec.dir)) + "/" + parsed.documentType + ".md";
+    await openPathLink(path);
+    return { command: "open", spec, path };
+  }
+  await vscode.commands.executeCommand(command, { spec, contextValue: "spec", offered: true });
+  return { command, spec };
 }
 
 /** The names of the spec directories under `<folder>/.kiro/specs/` (files there are ignored); empty when the folder has none. */
@@ -10126,6 +10242,25 @@ function mdToHtml(md) {
       if (bang && /^https?:\/\//.test(url)) return hold('<img class="mdimg" src="' + esc(url) + '" alt="' + esc(label) + '" title="' + esc(label || url) + '">');
       if (bang && /\.(?:png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(url) && !/^[a-z][a-z0-9+.-]*:/i.test(url)) return hold('<img class="mdimg" data-path="' + esc(url) + '" alt="' + esc(label) + '" title="' + esc(label || url) + '">');
       if (/^https?:\/\//.test(url) || /^mailto:/.test(url)) return hold('<a class="link" data-url="' + esc(url) + '" title="' + esc(url) + '">' + esc(label || url) + "</a>");
+      // Kiro's Spec agent ends a phase with "You can now:" and links on its own
+      // kiro-spec:// protocol (create?featureName&documentType, spec?featureName&action);
+      // Kiro's IDE renders them as clickable purple text, here they are action buttons
+      // the host page runs as the matching spec command. The agent also NAMES a document
+      // it wrote with the same protocol — "Created [tasks.md](kiro-spec://create?…&documentType=tasks)" —
+      // and a file name as the label is a mention of the file, not an offer to generate it:
+      // that one is the file's own link (.kiro/specs/<feature>/<document>.md), like every
+      // other path in the transcript, never a button.
+      if (/^kiro-spec:\/\//i.test(url)) {
+        const named = /^(?:.*\/)?(?:requirements|design|tasks|bugfix)\.md$/i.test(String(label || "").trim());
+        const feature = (url.match(/[?&]featureName=([^&#]+)/i) || [])[1];
+        const type = ((url.match(/[?&]documentType=([^&#]+)/i) || [])[1] || "").toLowerCase().replace(/\.md$/, "");
+        if (named && /^kiro-spec:\/\/create\?/i.test(url) && feature && /^(requirements|design|tasks|bugfix)$/.test(type)) {
+          let name = feature;
+          try { name = decodeURIComponent(feature); } catch (e) { name = feature; }
+          return hold(pathAnchor(label, ".kiro/specs/" + name + "/" + type + ".md"));
+        }
+        return hold('<a class="spec-action" role="button" data-spec-action="' + esc(url) + '" title="' + esc(url) + '">' + esc(label || url) + "</a>");
+      }
       const pm = url.match(/^([^:#]+)(?::(\d+))?(?::(\d+))?$/);
       return hold(pm ? pathAnchor(label || url, pm[1], pm[2], pm[3]) : esc(label || url));
     });
@@ -10436,6 +10571,7 @@ document.addEventListener('click', (e)=>{ const a=e.target.closest && e.target.c
   if(a.classList.contains('copy')){ e.preventDefault(); const pre=a.closest('.codeblock').querySelector('pre'); vscode.postMessage({type:'copy', text: pre?pre.textContent:''}); a.textContent='Copied'; setTimeout(()=>{a.textContent='Copy';},1200); return; }
   if(a.tagName!=='A') return;
   e.preventDefault();
+  if(a.dataset.specAction) return void vscode.postMessage({type:'specAction', url:a.dataset.specAction});
   if(a.dataset.url) return void vscode.postMessage({type:'link', url:a.dataset.url});
   if(a.dataset.path) return void vscode.postMessage({type:'open', path:a.dataset.path, line:a.dataset.line?Number(a.dataset.line):undefined, column:a.dataset.col?Number(a.dataset.col):undefined});
   const href=a.getAttribute('href')||'';
@@ -11004,6 +11140,7 @@ class SpecEditorProvider {
         else if (msg.type === "review.changed") { this.review.set(panel, { count: Number(msg.count) || 0, on: Boolean(msg.on) }); this.updateReviewContext(); }
         else if (msg.type === "review.send") await this.sendReview(panel, document.uri, msg.comments);
         else if (msg.type === "link" && msg.url) await vscode.env.openExternal(vscode.Uri.parse(String(msg.url)));
+        else if (msg.type === "specAction" && msg.url) await runSpecActionLink(msg.url, { preferRoot: dir.path.replace(/\/\.kiro\/specs\/[^/]+$/, "") });
         else if (msg.type === "copy") await vscode.env.clipboard.writeText(String(msg.text || ""));
         else if (msg.type === "open") {
           // A link the renderer left relative is relative to the spec's own directory.
@@ -11458,11 +11595,11 @@ function activate(context) {
     // The phase commands (the view's Write rows and spec-row menu, the spec editor's →
     // Continue) are spec turns like Next document: Kiro's engine when specEngine() picks
     // it, the mod's phase prompt on the gateway (writeSpecPhase).
-    vscode.commands.registerCommand("kirocrew.spec.requirements", (node) => startSpec(node, "Write requirements", async () => writeSpecPhase("requirements", await specOf(node), chat))),
+    vscode.commands.registerCommand("kirocrew.spec.requirements", (node) => startSpec(node, "Write requirements", async () => writeSpecPhase("requirements", await specOf(node), chat, { force: Boolean(node && node.offered) }))),
     // The bugfix spec's first document (its "requirements"); the view's missing bugfix row runs this.
-    vscode.commands.registerCommand("kirocrew.spec.bugfix", (node) => startSpec(node, "Write bugfix", async () => writeSpecPhase("bugfix", await specOf(node), chat))),
-    vscode.commands.registerCommand("kirocrew.spec.design", (node) => startSpec(node, "Write design", async () => writeSpecPhase("design", await specOf(node), chat))),
-    vscode.commands.registerCommand("kirocrew.spec.tasks", (node) => startSpec(node, "Write tasks", async () => writeSpecPhase("tasks", await specOf(node), chat))),
+    vscode.commands.registerCommand("kirocrew.spec.bugfix", (node) => startSpec(node, "Write bugfix", async () => writeSpecPhase("bugfix", await specOf(node), chat, { force: Boolean(node && node.offered) }))),
+    vscode.commands.registerCommand("kirocrew.spec.design", (node) => startSpec(node, "Write design", async () => writeSpecPhase("design", await specOf(node), chat, { force: Boolean(node && node.offered) }))),
+    vscode.commands.registerCommand("kirocrew.spec.tasks", (node) => startSpec(node, "Write tasks", async () => writeSpecPhase("tasks", await specOf(node), chat, { force: Boolean(node && node.offered) }))),
     // Analyze requirements (requirement 5.1): Kiro's own `analyzeRequirements` on its engine; on the
     // gateway, the mod's read-only review of the requirements document.
     vscode.commands.registerCommand("kirocrew.spec.analyze", (node) => startSpec(node, "Analyze requirements", async () => {
@@ -11693,4 +11830,4 @@ function activate(context) {
 
 module.exports = { activate, deactivate() {} };
 // Pure helpers, exposed for `tests/extension_unit.test.mjs` (never used by the host).
-module.exports.__test = { gatewayAgent, GATEWAY_RESERVED_AGENT_IDS, unavailableAgentOf, isThrottleText, throttleWaitMs, throttleRetryCap, THROTTLE_BACKOFF_MS, THROTTLE_RETRIES_DEFAULT, kasHistoryItems, KAS_SESSIONS_ROUTE, mergeKasTaskState, kasFeatureOfPath, resolveKasViewSession, KasTaskStore, KAS_TASK_POLL_MS, KAS_WS_PATH, KAS_MODES, KAS_SECTION, KAS_TAB_NOTICE, kasStatus, invalidateKasStatus, modePicks, MODES_SECTION, isKasTab, kasTabState, kasTabRecord, kasPromptBlocks, kasContentText, kasToolOutput, kasPermissionChoice, kasFramesToMessages, toolInputPreview, KasLink, isErrorRow, isTurnLimitRow, turnLimitOf, resumeRequest, isSpecTab, runState, describeLeft, looksLikeQuestion, listSpecs, imageData, IMAGE_PREVIEW_MAX, RESUME_CHAT_TEXT, RESUME_NOTE, readText, readWholeText, SPEC_CONFIG_FILE, WORKFLOW_TYPES, SPEC_TYPES, DEFAULT_WORKFLOW_TYPE, DEFAULT_SPEC_TYPE, DOCUMENT_ORDER, uuid, parseSpecConfig, readSpecConfig, newSpecConfig, serializeSpecConfig, writeSpecConfig, documentOrder, requirementsFileOf, specDocumentRows, SPEC_NAME_PATTERN, SPEC_NAME_MAX, SPEC_NAME_FALLBACK, WORKFLOW_TYPE_PICKS, SPEC_TYPE_PICKS, specNameFromIdea, validateSpecName, existingSpecNames, createSpecFromIdea, specFolderOf, renameSpec, SPEC_DELETE_BUTTON, deleteSpec, HOST_CONTEXT_MAX, CONTEXT_BUDGET, parseSteering, globToRegExp, steeringMatches, steeringMentions, listSteering, invalidateSteeringCache, agentLoadsSteering, parseTasks, parseTaskLine, parseTaskTree, flattenTasks, taskBlockEnd, findTask, serializeTask, makeAllTasksRequired, parseRequirements, findRequirement, parseProperties, findProperty, correctnessSection, buildSpecModel, loadSpecModel, specDirOf, specFileOf, SpecModelStore, specModelStore, SPEC_MODEL_DEBOUNCE_MS, SPEC_MODEL_FILES, TASK_SESSION_LINKS_KEY, TASK_SESSION_LINKS_MAX, LINK_OUTCOMES, normalizeLink, readLinks, pruneLinks, latestLink, linkMatchesFeature, latestLinkForTask, latestLinkForFeature, findLink, viewSessionTarget, resolveViewSessionLink, TASK_STATES, taskStateLink, taskState, TaskSessionLinks, taskSessionLinks, TASK_LENS_PATTERN, TASK_STATE_LENS_TITLES, TASK_LENS_RETRY, TASK_LENS_FIX, TASK_LENS_VIEW_SESSION, TASK_LENS_MAKE_REQUIRED, taskLensSpecs, optionalMarkRange, SpecTaskCodeLensProvider, TASK_DECORATION_COLORS, TASK_DECORATION_OPTIONAL_OPACITY, TASK_DECORATION_DEBOUNCE_MS, mergeLineRanges, taskDecorationRanges, SpecTaskDecorations, SPEC_CONTEXT_KEYS, SPEC_CONFIG_DIAGNOSTICS, specContextKeyValues, positionAt, specConfigDiagnostic, toVscodeDiagnostic, specDirUri, SpecContextKeys, SpecConfigDiagnostics, SPEC_TASK_DIAGNOSTICS, TASK_FORMAT_RULES, TASK_FORMAT_BOXES, TASK_FORMAT_INDENT, TASK_FORMAT_LINE, TASK_DIAGNOSTICS_DEBOUNCE_MS, taskFormatIssues, toTaskDiagnostic, createDiagnosticCollection, SpecTaskDiagnostics, TASK_FIX_TITLE, TASK_FIX_NUMBER_RULES, taskNumbersOf, fixTaskLine, rangesIntersect, taskFixAction, SpecTaskFixProvider, SPEC_HOVER_PATTERN, REVEAL_REQUIREMENT_COMMAND, requirementRefsAt, requirementRefsAfter, activeRefs, revealRequirementUri, requirementHoverMarkdown, hoverMarkdown, makeHover, requirementHoverResolver, PROPERTY_HOVER_FILE, propertyRefsAt, propertyHoverMarkdown, propertyAtLine, propertyHoverResolver, SpecRequirementHoverProvider, revealRequirement, SPEC_NAV_DOCUMENTS, SPEC_GOTO_COMMAND_PREFIX, SPEC_RESOURCE_WHEN, specDocumentName, specGotoCommand, specNavigationTargets, adjacentSpecDocument, specGotoMenuEntries, specGotoPaletteEntries, specCommandSource, specRunNode, gotoSpecDocument, stepSpecDocument, SPEC_CONTENT_KEY, SPEC_SYNC_WHEN, SPEC_NEXT_WHEN, SPEC_RUN_ALL_WHEN, specDocumentHasContent, nextDocumentDecision, SpecContentKey, specConfigFor, specDocumentState, syncSpecDocument, nextSpecDocument, specPhaseTurn, specPhaseIdeaPrompt, writeSpecPhase, kiroTaskRequest, kiroRunAllRequest, phasePrompt, taskPrompt, runAllPrompt, SPEC_TURN_KINDS, specTurnDocument, specSiblings, specTurnText, specTurnDisplay, specTurnTitle, specSiblingContexts, SPEC_START_ANY, SPEC_START_NEW, SpecStartGuard, specStartKey, specTabRecord, specTabMatches, normalizeRow, findMatches, markTextNode, pendingApprovalCards, TOOL_CARD_DISPLAY_MODES, DEFAULT_TOOL_CARD_DISPLAY_MODE, toolRowShouldCollapse, findPathLinks, chatHtml, nextTabIndex, tabLabel, TAB_TITLE_MAX, validateTabTitle, sameDir, slotTime, slotActivity, ageLabel, HOOK_FILE_RE, HOOK_TRIGGERS, HOOK_MATCHER_TRIGGERS, HOOK_ACTION_KINDS, hookNameFromPath, parseHookFile, hookRowLabel, hookRowDescription, hookRowIcon, hookContextValue, hookRowTooltip, toggleHookEnabled, HooksTree, toggleHook, HOOK_RUN_COMMAND, HOOK_RUN_CONFIRM, HOOK_RUN_BUTTON, hookRunDisplay, hookTerminalName, hookRunDecision, hookTerminal, runHook, HOOK_TEMPLATE, HOOK_TRIGGER_DESCRIPTIONS, HOOK_FILE_TRIGGERS, HOOK_DEFAULT_FILE_MATCHER, HOOK_FILE_EXT, HOOK_DOCS_URL, HOOK_DOCS_COMMAND, HOOK_VIEW_MESSAGE, HOOK_VIEW_MESSAGE_PLAIN, setHookViewMessage, buildHookFile, serializeHookFile, hookFileName, hookScopePicks, createHookWizard, MCP_CONFIG_FILE, MCP_DOCS_URL, MCP_OPEN_CONFIG_COMMAND, MCP_CONFIG_ABSENT_MESSAGE, parseMcpConfig, mcpUrlHost, mcpRowDescription, mcpRowIcon, mcpRowTooltip, mcpServerLine, McpServersTree, openMcpConfig, STEERING_TEMPLATE, SKILL_TEMPLATE, STEERING_EMPTY_CONTEXT_KEY, STEERING_GENERATE_COMMAND, STEERING_GENERATE_DISPLAY, STEERING_GENERATE_FILES, STEERING_GENERATE_PROMPT, steeringIsEmpty, ensureSteeringDir, generateSteeringDocs, STEERING_REFINE_COMMAND, STEERING_REFINE_PROMPT, isSteeringDocument, steeringNameOf, steeringRefineDisplay, steeringDocLabel, refineSteeringDoc, STEERING_IMPORT_COMMAND, IMPORT_SOURCES, IMPORT_FIND_EXCLUDE, IMPORT_FIND_MAX, importStem, importTargetName, withSteeringFrontMatter, scanImportSources, importSteeringFromAssistants, SKILL_IMPORT_COMMAND, SKILL_FILE, SKILL_IMPORT_ROUTE, SKILL_NAME_RE, parseGithubSkillUrl, skillNameFromText, skillScopePicks, importSkillFolder, importSkillFromGithub, revealSkill, importSkill, AssetTree, mdToHtml, stageOf, specNameOf, continueAction, REVIEW_EXCERPT_MAX, reviewBlockId, reviewExcerpt, buildReviewTurn, SPEC_REVIEW_CONTEXT_KEYS, specEditorHtml, isSpecDocument, SpecEditorProvider, openSpecPreview, specReviewTarget, reviewSpecDocument, markSpecEditor, renderMarkdown, localizeImages, workflowContext, splitOptions, WORKFLOWS, CONTEXT_KINDS, CONTEXT_FILE_KINDS, CONTEXT_PROVIDERS, CONTEXT_CAP, PROVIDER_CAP, TERMINAL_TAIL_LINES, TERMINAL_HISTORY_MAX, FOLDER_FILES_MAX, GIT_ABSENT_MESSAGE, byteLength, capText, tailLines, stripAnsi, formatProblems, formatFolder, formatSpec, formatGitDiff, providerEntry, contextChipLabel, contextChipTooltip, contextChipEcho, providerContext, plainDiagnostic, clipboardVia, trackTerminalOutput, resolveProblems, resolveTerminal, resolveGitDiff, resolveFolder, resolveSpec, pickContext, looksBinary, fileContextEntry, fileContext, sendTerminalToChat, EXPLORER_MAX_ITEMS, explorerSelection, addExplorerToChat, EDITOR_ACTION_IDS, EDITOR_ACTION_TITLES, DEFAULT_ACTION_PROMPTS, SELECTION_GLYPH, actionPrompt, fenceFor, buildSelectionContext, selectionInput, selectionContext, runEditorAction, fencedBlock, addCodeBlockToChat, COMMIT_MESSAGE_COMMAND, COMMIT_MESSAGE_SESSION_TITLE, COMMIT_MESSAGE_TIMEOUT_MS, COMMIT_MESSAGE_GIT_ABSENT, COMMIT_MESSAGE_NOTHING, COMMIT_MESSAGE_PROMPT, pickDiff, commitMessagePrompt, cleanCommitMessage, gitRepository, runBackgroundTurn, generateCommitMessage, DIAGNOSTIC_FIX_COMMAND, DIAGNOSTIC_FIX_TITLE, DIAGNOSTIC_TITLE_MAX, DIAGNOSTIC_GLYPH, DIAGNOSTIC_FIX_PROMPT, diagnosticTitle, plainRange, buildDiagnosticFixContext, diagnosticFixAction, AgentFixCodeActionProvider, runDiagnosticFix, clip, ChatView, Sessions, themeFor, STOCK_THEMES, mergeRosters, agentPicks, activate };
+module.exports.__test = { gatewayAgent, GATEWAY_RESERVED_AGENT_IDS, unavailableAgentOf, isThrottleText, throttleWaitMs, throttleRetryCap, THROTTLE_BACKOFF_MS, THROTTLE_RETRIES_DEFAULT, kasHistoryItems, KAS_SESSIONS_ROUTE, mergeKasTaskState, kasFeatureOfPath, resolveKasViewSession, KasTaskStore, KAS_TASK_POLL_MS, KAS_WS_PATH, KAS_MODES, KAS_SECTION, KAS_TAB_NOTICE, kasStatus, invalidateKasStatus, modePicks, MODES_SECTION, isKasTab, kasTabState, kasTabRecord, kasPromptBlocks, kasContentText, kasToolOutput, kasPermissionChoice, kasFramesToMessages, toolInputPreview, KasLink, isErrorRow, isTurnLimitRow, turnLimitOf, resumeRequest, isSpecTab, runState, describeLeft, looksLikeQuestion, listSpecs, imageData, IMAGE_PREVIEW_MAX, RESUME_CHAT_TEXT, RESUME_NOTE, readText, readWholeText, SPEC_CONFIG_FILE, WORKFLOW_TYPES, SPEC_TYPES, DEFAULT_WORKFLOW_TYPE, DEFAULT_SPEC_TYPE, DOCUMENT_ORDER, uuid, parseSpecConfig, readSpecConfig, newSpecConfig, serializeSpecConfig, writeSpecConfig, documentOrder, requirementsFileOf, specDocumentRows, SPEC_NAME_PATTERN, SPEC_NAME_MAX, SPEC_NAME_FALLBACK, WORKFLOW_TYPE_PICKS, SPEC_TYPE_PICKS, specNameFromIdea, validateSpecName, existingSpecNames, createSpecFromIdea, specFolderOf, renameSpec, SPEC_DELETE_BUTTON, deleteSpec, HOST_CONTEXT_MAX, CONTEXT_BUDGET, parseSteering, globToRegExp, steeringMatches, steeringMentions, listSteering, invalidateSteeringCache, agentLoadsSteering, parseTasks, parseTaskLine, parseTaskTree, flattenTasks, taskBlockEnd, findTask, serializeTask, makeAllTasksRequired, parseRequirements, findRequirement, parseProperties, findProperty, correctnessSection, buildSpecModel, loadSpecModel, specDirOf, specFileOf, SpecModelStore, specModelStore, SPEC_MODEL_DEBOUNCE_MS, SPEC_MODEL_FILES, TASK_SESSION_LINKS_KEY, TASK_SESSION_LINKS_MAX, LINK_OUTCOMES, normalizeLink, readLinks, pruneLinks, latestLink, linkMatchesFeature, latestLinkForTask, latestLinkForFeature, findLink, viewSessionTarget, resolveViewSessionLink, TASK_STATES, taskStateLink, taskState, TaskSessionLinks, taskSessionLinks, TASK_LENS_PATTERN, TASK_STATE_LENS_TITLES, TASK_LENS_RETRY, TASK_LENS_FIX, TASK_LENS_VIEW_SESSION, TASK_LENS_MAKE_REQUIRED, taskLensSpecs, optionalMarkRange, SpecTaskCodeLensProvider, TASK_DECORATION_COLORS, TASK_DECORATION_OPTIONAL_OPACITY, TASK_DECORATION_DEBOUNCE_MS, mergeLineRanges, taskDecorationRanges, SpecTaskDecorations, SPEC_CONTEXT_KEYS, SPEC_CONFIG_DIAGNOSTICS, specContextKeyValues, positionAt, specConfigDiagnostic, toVscodeDiagnostic, specDirUri, SpecContextKeys, SpecConfigDiagnostics, SPEC_TASK_DIAGNOSTICS, TASK_FORMAT_RULES, TASK_FORMAT_BOXES, TASK_FORMAT_INDENT, TASK_FORMAT_LINE, TASK_DIAGNOSTICS_DEBOUNCE_MS, taskFormatIssues, toTaskDiagnostic, createDiagnosticCollection, SpecTaskDiagnostics, TASK_FIX_TITLE, TASK_FIX_NUMBER_RULES, taskNumbersOf, fixTaskLine, rangesIntersect, taskFixAction, SpecTaskFixProvider, SPEC_HOVER_PATTERN, REVEAL_REQUIREMENT_COMMAND, requirementRefsAt, requirementRefsAfter, activeRefs, revealRequirementUri, requirementHoverMarkdown, hoverMarkdown, makeHover, requirementHoverResolver, PROPERTY_HOVER_FILE, propertyRefsAt, propertyHoverMarkdown, propertyAtLine, propertyHoverResolver, SpecRequirementHoverProvider, revealRequirement, SPEC_NAV_DOCUMENTS, SPEC_GOTO_COMMAND_PREFIX, SPEC_RESOURCE_WHEN, specDocumentName, specGotoCommand, specNavigationTargets, adjacentSpecDocument, specGotoMenuEntries, specGotoPaletteEntries, specCommandSource, specRunNode, gotoSpecDocument, stepSpecDocument, SPEC_CONTENT_KEY, SPEC_SYNC_WHEN, SPEC_NEXT_WHEN, SPEC_RUN_ALL_WHEN, specDocumentHasContent, nextDocumentDecision, SpecContentKey, specConfigFor, specDocumentState, syncSpecDocument, nextSpecDocument, specPhaseTurn, specPhaseIdeaPrompt, writeSpecPhase, specNextLinks, SPEC_LINK_RE, parseSpecActionLink, specActionCommand, specForActionLink, runSpecActionLink, kiroTaskRequest, kiroRunAllRequest, phasePrompt, taskPrompt, runAllPrompt, SPEC_TURN_KINDS, specTurnDocument, specSiblings, specTurnText, specTurnDisplay, specTurnTitle, specSiblingContexts, SPEC_START_ANY, SPEC_START_NEW, SpecStartGuard, specStartKey, specTabRecord, specTabMatches, normalizeRow, findMatches, markTextNode, pendingApprovalCards, TOOL_CARD_DISPLAY_MODES, DEFAULT_TOOL_CARD_DISPLAY_MODE, toolRowShouldCollapse, findPathLinks, chatHtml, nextTabIndex, tabLabel, TAB_TITLE_MAX, validateTabTitle, sameDir, slotTime, slotActivity, ageLabel, HOOK_FILE_RE, HOOK_TRIGGERS, HOOK_MATCHER_TRIGGERS, HOOK_ACTION_KINDS, hookNameFromPath, parseHookFile, hookRowLabel, hookRowDescription, hookRowIcon, hookContextValue, hookRowTooltip, toggleHookEnabled, HooksTree, toggleHook, HOOK_RUN_COMMAND, HOOK_RUN_CONFIRM, HOOK_RUN_BUTTON, hookRunDisplay, hookTerminalName, hookRunDecision, hookTerminal, runHook, HOOK_TEMPLATE, HOOK_TRIGGER_DESCRIPTIONS, HOOK_FILE_TRIGGERS, HOOK_DEFAULT_FILE_MATCHER, HOOK_FILE_EXT, HOOK_DOCS_URL, HOOK_DOCS_COMMAND, HOOK_VIEW_MESSAGE, HOOK_VIEW_MESSAGE_PLAIN, setHookViewMessage, buildHookFile, serializeHookFile, hookFileName, hookScopePicks, createHookWizard, MCP_CONFIG_FILE, MCP_DOCS_URL, MCP_OPEN_CONFIG_COMMAND, MCP_CONFIG_ABSENT_MESSAGE, parseMcpConfig, mcpUrlHost, mcpRowDescription, mcpRowIcon, mcpRowTooltip, mcpServerLine, McpServersTree, openMcpConfig, STEERING_TEMPLATE, SKILL_TEMPLATE, STEERING_EMPTY_CONTEXT_KEY, STEERING_GENERATE_COMMAND, STEERING_GENERATE_DISPLAY, STEERING_GENERATE_FILES, STEERING_GENERATE_PROMPT, steeringIsEmpty, ensureSteeringDir, generateSteeringDocs, STEERING_REFINE_COMMAND, STEERING_REFINE_PROMPT, isSteeringDocument, steeringNameOf, steeringRefineDisplay, steeringDocLabel, refineSteeringDoc, STEERING_IMPORT_COMMAND, IMPORT_SOURCES, IMPORT_FIND_EXCLUDE, IMPORT_FIND_MAX, importStem, importTargetName, withSteeringFrontMatter, scanImportSources, importSteeringFromAssistants, SKILL_IMPORT_COMMAND, SKILL_FILE, SKILL_IMPORT_ROUTE, SKILL_NAME_RE, parseGithubSkillUrl, skillNameFromText, skillScopePicks, importSkillFolder, importSkillFromGithub, revealSkill, importSkill, AssetTree, mdToHtml, stageOf, specNameOf, continueAction, REVIEW_EXCERPT_MAX, reviewBlockId, reviewExcerpt, buildReviewTurn, SPEC_REVIEW_CONTEXT_KEYS, specEditorHtml, isSpecDocument, SpecEditorProvider, openSpecPreview, specReviewTarget, reviewSpecDocument, markSpecEditor, renderMarkdown, localizeImages, workflowContext, splitOptions, WORKFLOWS, CONTEXT_KINDS, CONTEXT_FILE_KINDS, CONTEXT_PROVIDERS, CONTEXT_CAP, PROVIDER_CAP, TERMINAL_TAIL_LINES, TERMINAL_HISTORY_MAX, FOLDER_FILES_MAX, GIT_ABSENT_MESSAGE, byteLength, capText, tailLines, stripAnsi, formatProblems, formatFolder, formatSpec, formatGitDiff, providerEntry, contextChipLabel, contextChipTooltip, contextChipEcho, providerContext, plainDiagnostic, clipboardVia, trackTerminalOutput, resolveProblems, resolveTerminal, resolveGitDiff, resolveFolder, resolveSpec, pickContext, looksBinary, fileContextEntry, fileContext, sendTerminalToChat, EXPLORER_MAX_ITEMS, explorerSelection, addExplorerToChat, EDITOR_ACTION_IDS, EDITOR_ACTION_TITLES, DEFAULT_ACTION_PROMPTS, SELECTION_GLYPH, actionPrompt, fenceFor, buildSelectionContext, selectionInput, selectionContext, runEditorAction, fencedBlock, addCodeBlockToChat, COMMIT_MESSAGE_COMMAND, COMMIT_MESSAGE_SESSION_TITLE, COMMIT_MESSAGE_TIMEOUT_MS, COMMIT_MESSAGE_GIT_ABSENT, COMMIT_MESSAGE_NOTHING, COMMIT_MESSAGE_PROMPT, pickDiff, commitMessagePrompt, cleanCommitMessage, gitRepository, runBackgroundTurn, generateCommitMessage, DIAGNOSTIC_FIX_COMMAND, DIAGNOSTIC_FIX_TITLE, DIAGNOSTIC_TITLE_MAX, DIAGNOSTIC_GLYPH, DIAGNOSTIC_FIX_PROMPT, diagnosticTitle, plainRange, buildDiagnosticFixContext, diagnosticFixAction, AgentFixCodeActionProvider, runDiagnosticFix, clip, ChatView, Sessions, themeFor, STOCK_THEMES, mergeRosters, agentPicks, activate };

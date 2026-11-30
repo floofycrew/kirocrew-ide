@@ -94,7 +94,12 @@ mode until you pick a theme of your own.
   action opens a chat of its own, and that chat says it is starting the moment
   you click, not when the session is ready. A spec file opens as markdown text
   (so a diff shows the source); *Review* in the Specs view, the editor's
-  preview action and Ctrl/Cmd+K V open the spec editor.
+  preview action and Ctrl/Cmd+K V open the spec editor. The agent's own
+  "You can now:" next steps (**Generate Tech Design**, **Generate Task List**,
+  **Analyze Requirements**, …) are buttons in the transcript, as in Kiro's IDE;
+  a click runs that spec action, or opens the document when it is already
+  written. A document the agent merely *names* with the same link
+  ("Created [tasks.md](…)") is the file's own link, like every other path.
 - **An empty chat offers the four workflows.** Spec, Quick Spec, Bug Fix and
   Plan as tiles — and as the picker's single *Workflows* group. Each runs
   Kiro's own mode in kiro-cli when it is available and the mod's prompt frame
