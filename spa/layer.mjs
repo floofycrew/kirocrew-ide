@@ -1509,6 +1509,14 @@ export class IdeLayer {
     where.className = "kide-detail";
     where.textContent = current.folder;
     text.appendChild(where);
+    if (p.specsRoot) {
+      // The folder has no specs of its own: these are its parent workspace's (hook `_specs_root`).
+      const from = this.doc.createElement("span");
+      from.className = "kide-detail";
+      from.setAttribute("data-testid", "kirocrew-ide-progress-root");
+      from.textContent = "specs of " + p.specsRoot;
+      text.appendChild(from);
+    }
     head.appendChild(text);
     menu.appendChild(head);
     if (p.specs.length) {

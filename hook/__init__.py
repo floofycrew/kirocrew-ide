@@ -783,20 +783,49 @@ def _tasks_counts(path):
     return counts
 
 
+def _specs_root(folder):
+    """The directory whose `.kiro/specs` counts for `folder`: the folder itself, else its nearest ancestor with one.
+
+    A package opened on its own inside a Brazil workspace (`<ws>/src/<Package>`) has
+    no `.kiro/specs` of its own: the spec that governs it was written at the
+    workspace root (Kiro's engine writes to the workspace path of the window that
+    ran it), so until 0.38.8 the package window showed no completeness at all
+    while the root window did (2026-11-30). The walk stops below the home
+    directory (`~/.kiro` is Kiro's global config, not a workspace's specs) and the
+    filesystem root. Returns the absolute directory, or None when neither the
+    folder nor any ancestor has a specs directory.
+    """
+    current = os.path.abspath(os.path.expanduser(str(folder)))
+    home = os.path.abspath(os.path.expanduser("~"))
+    while True:
+        if os.path.isdir(os.path.join(current, SPECS_DIR)):
+            return current
+        parent = os.path.dirname(current)
+        if parent == current or parent == home or parent == os.path.abspath(os.sep):
+            return None
+        current = parent
+
+
 def _spec_progress(folder):
     """Task completeness of a workspace from its `.kiro/specs/*/tasks.md` files.
 
     Returns {"done", "total", "inProgress", "queued", "optional", "specs": [...]} with one
     entry per spec directory that has a tasks.md (name-sorted; each with its own counts
     and the file's workspace-relative path), the top-level counts being their sum — so
-    several specs combine into one percentage and the rows are its breakdown. `None`
-    when the folder has no specs directory; a folder whose specs hold no boxes yet
-    reports total 0. Never raises: a progress read must not break `status`.
+    several specs combine into one percentage and the rows are its breakdown. The specs
+    directory is the folder's own, else the nearest ancestor's (`_specs_root`); when it is
+    an ancestor's the record carries `specsRoot` (that directory, absolute) and the rows'
+    paths are relative to the folder (`../../.kiro/specs/<name>/tasks.md`). `None` when
+    neither has a specs directory; a folder whose specs hold no boxes yet reports total 0.
+    Never raises: a progress read must not break `status`.
     """
     try:
-        root = os.path.join(os.path.expanduser(str(folder)), SPECS_DIR)
-        if not os.path.isdir(root):
+        folder_abs = os.path.abspath(os.path.expanduser(str(folder)))
+        base = _specs_root(folder_abs)
+        if base is None:
             return None
+        root = os.path.join(base, SPECS_DIR)
+        prefix = "" if base == folder_abs else os.path.relpath(base, folder_abs)
         try:
             names = sorted(os.listdir(root))
         except OSError:
@@ -807,12 +836,15 @@ def _spec_progress(folder):
             counts = _tasks_counts(path)   # None: no tasks.md there (and its stale cache entry is dropped)
             if counts is None:
                 continue
-            specs.append(dict(counts, name=name, dir=os.path.join(SPECS_DIR, name), tasks=os.path.join(SPECS_DIR, name, TASKS_FILE)))
+            spec_dir = os.path.join(prefix, SPECS_DIR, name) if prefix else os.path.join(SPECS_DIR, name)
+            specs.append(dict(counts, name=name, dir=spec_dir, tasks=os.path.join(spec_dir, TASKS_FILE)))
         total = {"total": 0, "done": 0, "inProgress": 0, "queued": 0, "optional": 0}
         for spec in specs:
             for key in total:
                 total[key] += spec[key]
         total["specs"] = specs
+        if prefix:
+            total["specsRoot"] = base
         return total
     except Exception:  # noqa: BLE001 - diagnostics only; status must stay up
         return None

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.8",
+  "version": "0.38.9",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -86,7 +86,7 @@
     },
     {
       "path": "app/app.json",
-      "sha256": "a23b12673c837f8d163e17f8715d1774afeca25232cd05123ede032c5af85004"
+      "sha256": "336c8e2ec272f3aa94a41c247e804ec3dfa95cca0cfee566632a89b3b421c502"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -102,7 +102,7 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "5f3fbdd13028276090e9c1914f8f3763a98d7f17e39c48246e6c3a90b6053a16"
+      "sha256": "ff2ecf86115e1fdb6180a392f06c7850911bc130cbde0f141101f00b926409be"
     },
     {
       "path": "extension/extension.js",
@@ -118,11 +118,11 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "d8b6cad0f7de394c48cf01f1cf41276ec0206b3cce717c3245f6cb4ab5b4b212"
+      "sha256": "dcedf56de560d4397fe37fe5bd6142d25ba652b8eb9f030c61653fb13f52fcd9"
     },
     {
       "path": "hook/__init__.py",
-      "sha256": "25123755a1be518e10c95cebd3ba911bbb9f9cdc47de73f105319459dcea035f"
+      "sha256": "b26a66a571edb7beeeac1b34641275a651fbee2fb5d03ba88719f08456abdeb9"
     },
     {
       "path": "hook/checkpoints.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "66178d6e47cdb5a1695ea4048d5ab4ed0c9d947ef72c582c51cae17ed3732c58"
+      "sha256": "96da376691558f68aad7b25e4f95e221ede5ad05658f0afbf3722483356da7f2"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -166,11 +166,11 @@
     },
     {
       "path": "spa/layer.mjs",
-      "sha256": "bffa0353e38d7b4cd94b0921fb1bd844998dac467938c51304b8ba9d6d34cacd"
+      "sha256": "a64ad6156fc0d69633a6e711a7a9e2802b6df2ac68785a6406d11f44c3c77318"
     },
     {
       "path": "spa/progress.mjs",
-      "sha256": "c603b1ecab1bf3c8da523be1f1436a68771e8a0504cf978c20f5c8bae205c4bc"
+      "sha256": "0d3579e7b262a96bfd1454c17c26d3075dfd4929504e8fa83d2b1dfc86bb1c20"
     },
     {
       "path": "spa/workbench.mjs",
@@ -438,11 +438,11 @@
     },
     {
       "path": "tests/progress.test.mjs",
-      "sha256": "d59c055d397458d080a59b2f6b3ae22a3b26c74d50f3e1b10b624b86ab5893cb"
+      "sha256": "4e1e5c8d88fab579c99cb829a6b87bab0822de8d1263bd82e2e431e2a771bd08"
     },
     {
       "path": "tests/progress_test.py",
-      "sha256": "f9293ffc1dfa1ccd01ac4ad2411f3cf7ad7da57f551f7397d851a823ecf37e8a"
+      "sha256": "5d7652007c2d42c1591a01810208bebad389d133a3038a10e5608920d9386ed3"
     },
     {
       "path": "tests/quick_input_seed_test.py",

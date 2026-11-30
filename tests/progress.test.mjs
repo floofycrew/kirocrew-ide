@@ -30,6 +30,10 @@ test("summarize: the record or a workspace row carrying it; active = queued + in
   assert.equal(s.active, 2);
   assert.deepEqual(s.specs.map((x) => [x.name, x.done, x.total, x.pct, x.active]), [["alpha", 5, 11, 45, 2], ["beta", 2, 3, 67, 0]]);
   assert.deepEqual(summarize({ folder: "/x", name: "x", progress: RECORD }), s, "a status row is unwrapped");
+  // A folder counting its parent workspace's specs (hook `_specs_root`) names the root; its own specs do not.
+  assert.equal(s.specsRoot, "");
+  assert.equal(summarize(Object.assign({}, RECORD, { specsRoot: "/ws" })).specsRoot, "/ws");
+  assert.equal(summarize(Object.assign({}, RECORD, { specsRoot: 7 })).specsRoot, "", "a non-string root is dropped");
   // Nothing to show: no record, no specs directory, or no box yet.
   assert.equal(summarize(null), null);
   assert.equal(summarize({ folder: "/x", progress: null }), null);

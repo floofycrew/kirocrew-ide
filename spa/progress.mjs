@@ -33,7 +33,9 @@ export function summarize(record) {
       return { name: String((s && s.name) || ""), dir: String((s && s.dir) || ""), tasks: String((s && s.tasks) || ""),
         total: t, done: d, inProgress: n(s && s.inProgress), queued: n(s && s.queued), optional: n(s && s.optional), active: n(s && s.inProgress) + n(s && s.queued), pct: pct(d, t) };
     });
-  return { total, done, inProgress, queued, optional: n(raw.optional), active: Math.min(total - done, inProgress + queued), pct: pct(done, total), specs };
+  // `specsRoot`: the ancestor directory whose specs were counted when the folder has none of
+  // its own (a package inside a Brazil workspace); '' when the folder's own specs were.
+  return { total, done, inProgress, queued, optional: n(raw.optional), active: Math.min(total - done, inProgress + queued), pct: pct(done, total), specs, specsRoot: typeof raw.specsRoot === "string" ? raw.specsRoot : "" };
 }
 
 /** "62% · 8/14 tasks" (+ " · 2 specs" when there are several; + " · 1 running" / " · 1 queued" while Kiro works). */

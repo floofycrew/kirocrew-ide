@@ -95,6 +95,38 @@ def main():
         assert (alpha["done"], alpha["total"]) == (5, 11) and (beta["done"], beta["total"]) == (2, 3)
         assert alpha["dir"] == os.path.join(".kiro", "specs", "alpha") and alpha["tasks"] == os.path.join(".kiro", "specs", "alpha", "tasks.md")
 
+        # A folder with no specs of its own inherits the nearest ancestor's: a Brazil package
+        # (<ws>/src/<Package>) counts the workspace root's specs, with the rows' paths relative
+        # to the package and the root named; the folder's own specs win when it has any.
+        pkg = os.path.join(ws, "src", "Package")
+        os.makedirs(pkg)
+        assert hook._specs_root(pkg) == ws
+        assert hook._specs_root(ws) == ws
+        inherited = hook._spec_progress(pkg)
+        assert inherited["total"] == 14 and inherited["done"] == 7 and [s["name"] for s in inherited["specs"]] == ["alpha", "beta"], inherited
+        assert inherited["specsRoot"] == ws
+        assert inherited["specs"][0]["tasks"] == os.path.join("..", "..", ".kiro", "specs", "alpha", "tasks.md"), inherited["specs"][0]["tasks"]
+        assert inherited["specs"][0]["dir"] == os.path.join("..", "..", ".kiro", "specs", "alpha")
+        assert "specsRoot" not in hook._spec_progress(ws), "the folder's own specs carry no root"
+        own = os.path.join(ws, "src", "Own")
+        write(os.path.join(own, ".kiro", "specs", "mine", "tasks.md"), BETA_TASKS)
+        assert hook._specs_root(own) == own and hook._spec_progress(own)["total"] == 3 and "specsRoot" not in hook._spec_progress(own), "own specs win over the ancestor's"
+        # The walk stops below the home directory (~/.kiro is Kiro's config, not a workspace) and at /.
+        saved_home = os.environ.get("HOME")
+        fake_home = os.path.join(tmp, "home")
+        write(os.path.join(fake_home, ".kiro", "specs", "global", "tasks.md"), BETA_TASKS)
+        os.environ["HOME"] = fake_home
+        try:
+            assert hook._specs_root(os.path.join(fake_home, "proj")) is None, "an ancestor that is $HOME is not climbed to"
+            assert hook._spec_progress(os.path.join(fake_home, "proj", "src", "P")) is None
+            assert hook._specs_root(fake_home) == fake_home, "opening ~ itself still counts ~/.kiro/specs (the folder's own)"
+        finally:
+            if saved_home is None:
+                del os.environ["HOME"]
+            else:
+                os.environ["HOME"] = saved_home
+        assert hook._specs_root("/") in (None, "/") and hook._specs_root("/nonexistent-kide-dir/x/y") is None
+
         # No specs directory: None (the UI shows nothing). An empty specs dir: zero, with no rows.
         plain = os.path.join(tmp, "plain")
         os.makedirs(plain)

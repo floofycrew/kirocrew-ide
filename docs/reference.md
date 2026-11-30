@@ -90,6 +90,18 @@ the README names in one line.
   folder's progress is one glance away. The hook counts the files on each
   status poll (re-read only when a file changes), so a tick the agent writes
   shows within seconds. Nothing is shown for a folder without spec tasks.
+  **A folder with no specs of its own counts its nearest ancestor's** (since
+  0.38.9): a Brazil package opened on its own (`<ws>/src/<Package>`) has no
+  `.kiro/specs`, the spec that governs it was written at the workspace root
+  (Kiro's engine writes to the workspace path of the window that ran it), and
+  until then the package window showed no completeness while the root window
+  did. The hook walks up from the folder to the first directory with a
+  `.kiro/specs`, stopping below the home directory (`~/.kiro` is Kiro's global
+  config, not a workspace's specs) and the filesystem root; the breakdown
+  then names the root it counted ("specs of /…/<ws>") and the rows' paths are
+  relative to the folder (`../../.kiro/specs/<name>/tasks.md`). A folder's own
+  specs always win over an ancestor's. The Specs view is unchanged: it lists
+  the open folder's own `.kiro/specs` only.
 - **The bar keeps out of the workbench's way.** In fullscreen the layer's bar
   (`◁ KiroCrew | host ▾ | IDE · folder ▾`) ends where the workbench's own
   title-bar centre (the ← → arrows and the command centre) begins, measured
