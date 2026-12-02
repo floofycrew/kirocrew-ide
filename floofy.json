@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.9",
+  "version": "0.38.10",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -86,7 +86,7 @@
     },
     {
       "path": "app/app.json",
-      "sha256": "336c8e2ec272f3aa94a41c247e804ec3dfa95cca0cfee566632a89b3b421c502"
+      "sha256": "47b244f101e976b7831e9d7dc05955cb899eb09529638f0646017757c7897d41"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -102,7 +102,7 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "ff2ecf86115e1fdb6180a392f06c7850911bc130cbde0f141101f00b926409be"
+      "sha256": "2d1ab40a1168527969552dc79e84dc9825b8266d4159df842e5dc5b4a24039fb"
     },
     {
       "path": "extension/extension.js",
@@ -118,11 +118,11 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "dcedf56de560d4397fe37fe5bd6142d25ba652b8eb9f030c61653fb13f52fcd9"
+      "sha256": "169e3c3e636eacc8a61fdeebfb09657dd6b2f0385c352c05a5dc853e82ff88d9"
     },
     {
       "path": "hook/__init__.py",
-      "sha256": "b26a66a571edb7beeeac1b34641275a651fbee2fb5d03ba88719f08456abdeb9"
+      "sha256": "f16ad4e9c9019accb137773f834c56f4c28d5dd7762e344f5a57eed90ab980e3"
     },
     {
       "path": "hook/checkpoints.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "96da376691558f68aad7b25e4f95e221ede5ad05658f0afbf3722483356da7f2"
+      "sha256": "bf24b355ca1d4c05452dedc93a39ddca20f96d63bb75879972d8247bc26cc02e"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -390,7 +390,7 @@
     },
     {
       "path": "tests/lazy_armer_test.py",
-      "sha256": "6a0be3aa2079bbbddaa7fabe56052feade3272301a381881442044082faeb28e"
+      "sha256": "e15476cf5d2a9b462ee6ddcf34f9589127a65aeee4cc4832c2936c7c722d17ec"
     },
     {
       "path": "tests/letterpress_test.py",
@@ -450,7 +450,7 @@
     },
     {
       "path": "tests/reload_survives_test.py",
-      "sha256": "283046734313ec38ea96e000402cc97b61f7b42b7d462b9ddc78a06a4a9b8e6f"
+      "sha256": "288d91c983985ea242c74f39ce4fbd9a1fbd937674b71a712b450fb3d40fe5e2"
     },
     {
       "path": "tests/skills_import_test.py",

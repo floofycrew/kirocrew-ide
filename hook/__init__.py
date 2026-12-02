@@ -36,6 +36,7 @@ import signal
 import socket
 import subprocess
 import sys
+import types
 import tarfile
 import threading
 import time
@@ -86,18 +87,45 @@ PROXY_RECORD_ATTR = "_floofy_kirocrew_ide_proxy"
 
 
 def _proxy_registered():
-    """Is the same-origin route live on the running gateway (any hook module object)?"""
+    """Is the same-origin route live on the running gateway (any hook module object)?
+
+    Only the RECORD counts — written by `_add_proxy_route` the moment the route
+    is added. Until 0.38.10 a wrapped host function (the `__floofy_ide__` marker)
+    counted too, as an upgrade path from hooks that wrote no record; but a wrapper
+    can be in place and never run (KiroCrew 0.14 binds the function by name
+    before the shim wraps it, see `_rebind_consumers`), and that false "live"
+    launched the engine under `--server-base-path` with no route to serve it, so
+    `/kirocrew-ide/…` fell through to the dashboard's own page: the App showed
+    KiroCrew nested inside KiroCrew (2026-12-02).
+    """
     if _proxy_state["registered"]:
         return True
     host_routes = sys.modules.get(ROUTES_MODULE)
     record = getattr(host_routes, PROXY_RECORD_ATTR, None)
     if record is not None:
         return bool(record.get("registered") and record.get("base") == PROXY_BASE)
-    # Upgrade path from a hook (<= 0.4.3) whose wrapper wrote no record: its
-    # `__floofy_ide__` marker on the host function means the wrapper was in
-    # place when the gateway built its routes, i.e. the route is live.
+    return False
+
+
+def _proxy_armed_but_unreached():
+    """The host's route builder carries our wrapper, yet the route never got added.
+
+    The wrapper ran for nobody: the gateway built its routes through a reference
+    it had bound BEFORE the wrap (`from kiro_crew.apps.routes import
+    register_app_routes` in the dashboard's own routes module, an import KiroCrew
+    0.14 does before it first imports `kiro_crew.platform.bootstrap`, where the
+    early shim runs). Only a gateway restart, with `_rebind_consumers` in the
+    shim, can give this process the route. Read at activate(), which runs after
+    the host has built its routes, so the verdict is final for this process.
+    """
+    host_routes = sys.modules.get(ROUTES_MODULE)
     wrapped = getattr(host_routes, "register_app_routes", None)
-    return bool(getattr(wrapped, "__floofy_ide__", False))
+    return bool(getattr(wrapped, "__floofy_ide__", False)) and not _proxy_registered()
+
+
+#: What the status says while the route is missing from a process the shim did arm.
+PROXY_UNREACHED_ERROR = ("the gateway built its routes before the shim's wrapper could run "
+                         "(host import order); restart the gateway once to serve the IDE same-origin")
 # Where the early hook can find the running engine: resolved at early() time,
 # because a request may arrive before/without activate().
 _data_dir_hint = {"path": None}
@@ -3221,11 +3249,41 @@ def _add_proxy_route(result, *args, **kwargs):
 ROUTES_MODULE = "kiro_crew.apps.routes"
 
 
+def _rebind_consumers(original, wrapper):
+    """Point every imported module that holds `original` by name at `wrapper`; returns the module names.
+
+    The dashboard's own routes module does `from kiro_crew.apps.routes import
+    register_app_routes` at import time and calls THAT name when it builds the
+    app (`dashboard/routes/system.py`). KiroCrew ≤ 0.13 imported
+    `kiro_crew.platform.bootstrap` (where the early shim runs) before any of
+    the dashboard route modules, so the lazy armer wrapped the function the
+    instant its module executed and every later `from … import` picked up the
+    wrapper. 0.14 imports bootstrap only from `slack/gateway.py`, after the
+    dashboard route modules have executed and bound the original: the shim
+    then found the module present, wrapped the attribute, and the host still
+    called the copy it already held, so the same-origin route was never added
+    (2026-12-02, KiroCrew 0.14.0.6). Rebinding the stale copies closes that
+    gap whatever the host's import order. Read-only on anything that is not an
+    exact reference to `original`; never raises.
+    """
+    touched = []
+    for name, module in list(sys.modules.items()):
+        if name == ROUTES_MODULE or not isinstance(module, types.ModuleType):
+            continue
+        try:
+            if module.__dict__.get("register_app_routes") is original:
+                module.register_app_routes = wrapper
+                touched.append(name)
+        except Exception:  # noqa: BLE001 — a hostile module must not break the arm
+            continue
+    return touched
+
+
 def _wrap_register(module):
-    """Replace `register_app_routes` on an already-executed host module."""
+    """Replace `register_app_routes` on an already-executed host module; returns the consumers rebound."""
     original = getattr(module, "register_app_routes", None)
     if original is None or getattr(original, "__floofy_ide__", False):
-        return
+        return []
 
     def wrapper(app, *args, **kwargs):
         result = original(app, *args, **kwargs)
@@ -3235,6 +3293,7 @@ def _wrap_register(module):
     wrapper.__floofy_ide__ = True
     wrapper.__wrapped__ = original      # the original stays recoverable
     module.register_app_routes = wrapper
+    return _rebind_consumers(original, wrapper)
 
 
 class _LazyArmer:
@@ -3312,9 +3371,10 @@ def early(ctx):
     try:
         already = sys.modules.get(ROUTES_MODULE)
         if already is not None:          # host got there first: patch in place
-            _wrap_register(already)
+            rebound = _wrap_register(already)
             _proxy_state["armed"] = True
-            ctx.log("same-origin proxy armed at %s (module present)" % PROXY_BASE)
+            ctx.log("same-origin proxy armed at %s (module present; %d import-bound consumer(s) rebound%s)"
+                    % (PROXY_BASE, len(rebound), ": " + ", ".join(rebound) if rebound else ""))
             return
         sys.meta_path.insert(0, _LazyArmer(ctx.log))
         ctx.log("same-origin proxy will arm when the host builds its routes")
@@ -3355,6 +3415,12 @@ def activate(ctx):
     # Workspace checkpoints behind the chat's "Revert changes" (hook/checkpoints.py):
     # git-based, the folder must be one of the engine's open workspaces.
     checkpoints.routes(ctx, str(ctx.data_dir), lambda: _workspaces(_live_state()))
+    if _proxy_armed_but_unreached() and not _proxy_state["error"]:
+        # The host built its routes through a reference bound before the wrap: this
+        # process never gets the route. Say so in the status (the App page shows it)
+        # rather than serve the engine on its own port as if nothing were wrong.
+        _proxy_state["error"] = PROXY_UNREACHED_ERROR
+        ctx.log.warning("same-origin proxy: %s", PROXY_UNREACHED_ERROR)
     state = _live_state()
     if state and _mode_mismatch(state):
         # Typically: the engine predates the gateway restart that armed the

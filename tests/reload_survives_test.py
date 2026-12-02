@@ -64,12 +64,20 @@ def main():
         setattr(host_routes, first.PROXY_RECORD_ATTR, {"registered": True, "base": "/elsewhere"})
         assert second._proxy_registered() is False
 
-        # Upgrade path: an older hook wrapped the host function but wrote no record.
+        # A wrapper in place with no record is NOT a live route (0.38.10): on KiroCrew 0.14
+        # the host built its routes through a reference bound before the wrap, so the wrapper
+        # never ran; counting the marker as live (the old <=0.4.3 upgrade path) launched a
+        # proxied engine nothing served and the App showed the dashboard nested in itself.
         delattr(host_routes, first.PROXY_RECORD_ATTR)
         assert second._proxy_registered() is False
         second._wrap_register(host_routes)
         assert getattr(host_routes.register_app_routes, "__floofy_ide__", False)
-        assert second._proxy_registered() is True, "the <=0.4.3 wrapper marker counts as live"
+        assert second._proxy_registered() is False, "a wrapper that has not run is not a live route"
+        assert second._proxy_armed_but_unreached() is True, "…and the status can say why"
+        # Once the wrapper runs (the host builds its routes), the record appears and it is live.
+        host_routes.register_app_routes(FakeApp())
+        assert second._proxy_registered() is True
+        assert second._proxy_armed_but_unreached() is False
     finally:
         if previous is None:
             sys.modules.pop(first.ROUTES_MODULE, None)

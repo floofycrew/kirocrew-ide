@@ -1099,6 +1099,31 @@ is added while the gateway composes its router, hence the one restart after
 installing. Should the early shim be unavailable, the mod falls back to the
 engine's own loopback port and the App tells you the `ssh -L` line.
 
+**KiroCrew 0.14 and the import order** (0.38.10). The shim's `early()` runs when
+the host first imports `kiro_crew.platform.bootstrap`, and the route is added by
+a wrapper around the host's `register_app_routes`. Through 0.13 that first
+import came before any dashboard route module, so the wrapper was in place
+before the dashboard's `from kiro_crew.apps.routes import register_app_routes`
+and the host's own route build called it. 0.14 imports bootstrap only from
+`slack/gateway.py`, after the dashboard route modules have executed and bound
+the original: the shim found the module present and wrapped the attribute, the
+host called the copy it already held, and the route was never added, while the
+hook counted the wrapper's marker as a live route (an old upgrade path) and
+launched the engine under `--server-base-path /kirocrew-ide` all the same. So
+`/kirocrew-ide/…` fell through to the dashboard's catch-all and the App showed
+KiroCrew nested inside KiroCrew (2026-12-02, 0.14.0.6). Now `early()` also
+repoints every already-imported module that holds the original by name
+(`_rebind_consumers`; the early log says which: "1 import-bound consumer(s)
+rebound: kiro_crew.dashboard.routes.system"), the route counts as live only
+once it was actually added (the record `_add_proxy_route` writes), and a
+gateway that armed the wrapper but never ran it reports
+`proxy.error`: "the gateway built its routes before the shim's wrapper could
+run (host import order); restart the gateway once…" — the App page shows it
+under the engine line. Verified against the real 0.14.0.6 host package: with
+the dashboard route modules imported first, `early()` rebinds the dashboard's
+copy and the host's own `system.register(app)` adds `/kirocrew-ide` and
+`/kirocrew-ide/{path}`.
+
 **A stuck engine.** An extension host that dies (on 2026-10-20 one reached
 node's default heap limit and was SIGABRT'd) can leave the engine answering
 HTTP while servicing no new workbench connection: `status.running` stays true,
