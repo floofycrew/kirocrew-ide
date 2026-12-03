@@ -211,6 +211,7 @@ the FloofyCrew page):
 | `mermaid.enabled` | `false` leaves ```` ```mermaid ```` fences as code blocks |
 | `pane_min_body_px` | shortest a side-bar section can be dragged to (default 22, stock VS Code 120) |
 | `quick_input_position` | where the command palette (every quick pick) opens: `center` (default, 25% down, horizontally centred — VS Code's own *Align Quick Input Center*, seeded once per browser that never positioned it) or `top` (stock: over the title bar) |
+| `terminal_native_paste` | `auto` (default): inside the KiroCrew desktop app, where clipboard reads are denied, the terminal pastes through the browser's own paste event instead of the Clipboard API; `on` everywhere; `off` never |
 | `kas.idle_minutes` | minutes an idle `kiro-cli` child (Kiro modes) lives with no tab attached (default 30, `0` never) |
 | `kas.kiro_cli` | path of the kiro-cli the hook runs (default: PATH, then `~/.local/bin/kiro-cli`) |
 

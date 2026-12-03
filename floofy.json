@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.10",
+  "version": "0.38.12",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -82,11 +82,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "298786e4fc393d26d07239208dfd9aecf012094bdb4fc21bc6624b24a6592155"
+      "sha256": "97a83f8aa2fb670e884d34f672f584280d970ef6418d35f806e465f0df101569"
     },
     {
       "path": "app/app.json",
-      "sha256": "47b244f101e976b7831e9d7dc05955cb899eb09529638f0646017757c7897d41"
+      "sha256": "2d70cf2f716ef66757bc282e463c6de2356ad1590d480a3ac5df7d336141d117"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -102,7 +102,7 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "2d1ab40a1168527969552dc79e84dc9825b8266d4159df842e5dc5b4a24039fb"
+      "sha256": "8ff5a457f04c7e46b45e484ef94852d4ab2ec4e64a1fadcfef23ea8fc6538575"
     },
     {
       "path": "extension/extension.js",
@@ -118,11 +118,11 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "169e3c3e636eacc8a61fdeebfb09657dd6b2f0385c352c05a5dc853e82ff88d9"
+      "sha256": "5ab7920bcab0499d1d3dc831309f70f76d139c79c31ee456093053254c1ad131"
     },
     {
       "path": "hook/__init__.py",
-      "sha256": "f16ad4e9c9019accb137773f834c56f4c28d5dd7762e344f5a57eed90ab980e3"
+      "sha256": "b7a055f722d16b1a0280685bb12ed18a672b148ff3afff860a1b4115d2cce97c"
     },
     {
       "path": "hook/checkpoints.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "bf24b355ca1d4c05452dedc93a39ddca20f96d63bb75879972d8247bc26cc02e"
+      "sha256": "a2a2a11fe31f1d8bfeee775fea1303c87a86df2ec68aa2dc5aa2255c3ff9d2be"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -162,11 +162,11 @@
     },
     {
       "path": "spa/hostpicker.mjs",
-      "sha256": "87da9464c3cd8cdd33da08b996f58182bf0e83623f4b6ac16b5747add9098711"
+      "sha256": "2cb2600951747982a94d4afdd676227e75c7b881fa5c4d01cc5fae1633734750"
     },
     {
       "path": "spa/layer.mjs",
-      "sha256": "a64ad6156fc0d69633a6e711a7a9e2802b6df2ac68785a6406d11f44c3c77318"
+      "sha256": "d7a6c8b4a335f11d281f2c61c89b5783ff2a9dcd2d28b0cc46dc2bfffcdc4cd5"
     },
     {
       "path": "spa/progress.mjs",
@@ -289,6 +289,10 @@
       "sha256": "ce17b66314f0ef70aef0a83fa3e92b279cf2db185da330362b5450c8f4cafcc9"
     },
     {
+      "path": "tests/e2e/probe_registry_demand.py",
+      "sha256": "4b1cb50ab1ab20c7d8c67a36de1075986d56ef0170964776fe8131cf7f31962d"
+    },
+    {
       "path": "tests/e2e/probe_review_comments.py",
       "sha256": "aeacf57b0e89481aab38129082f7ac6d7b8852690e98f3db21db35aea13989a1"
     },
@@ -311,6 +315,10 @@
     {
       "path": "tests/e2e/probe_spec_start_guard.py",
       "sha256": "c52d362eb2b6910df0832e766033199ad37763aeb15425da0ae78401db8474da"
+    },
+    {
+      "path": "tests/e2e/probe_terminal_paste.py",
+      "sha256": "62d3ddf6851b8dfdbaf2367d3baa7bcec48866427bf834457850ec0dd9dd975d"
     },
     {
       "path": "tests/e2e/proxy_harness.py",
@@ -362,7 +370,7 @@
     },
     {
       "path": "tests/hostpicker.test.mjs",
-      "sha256": "c6b0bd133dcb03a8cc6cdba63d312aff193d47977754d62140c7df72ad3e1540"
+      "sha256": "efbe77146048c927c2bb2ebf0eccc0813445129078c7069954ede23fa76d59dd"
     },
     {
       "path": "tests/import_check.py",
@@ -519,6 +527,10 @@
     {
       "path": "tests/task_session_links.test.mjs",
       "sha256": "2907b9cebea7658dce6c6f3e7365c50bb5d47a1c6d3fd2e75a6d3ec6cbbafff7"
+    },
+    {
+      "path": "tests/terminal_paste_test.py",
+      "sha256": "e3f2d3a9f5dc19e8e473858b33454bf35b1150c6295249e20090ce41379e061c"
     },
     {
       "path": "tests/theme_contrast.test.mjs",

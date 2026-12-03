@@ -393,26 +393,8 @@ export class IdeLayer {
     this.scheduleAssociationReport();
     // The dashboard's own folder picker for "Open a folder…", when this dashboard carries it.
     this.hostPicker = null;       // mounted controller, or null (the menu's own browser then)
-    // `scoped`: the layer has no app scope of its own, so the SDK picker (0.13+) renders under the
-    // mod's app name with the listing paths app.json declares; the chunk route (≤ 0.12) needs none.
-    loadHostPicker(this.doc, { win: this.win, scoped: true }).then((Component) => {
-      if (!Component || this.disposed) return;
-      const picker = mountHostPicker(Component, {
-        win: this.win, doc: this.doc,
-        onSelect: (path) => this.openWorkspace(path).then(() => this.setWsMenuOpen(false)).catch((err) => { this.ctx.log.warn("open failed", err); }),
-        onClose: () => { if (this.opener && this.opener.host) { this.opener = null; this.render(); } },
-      });
-      if (!picker) return;
-      this.hostPicker = picker;
-      this.disposers.push(() => picker.dispose());
-      if (!this.doc.getElementById(STYLE_ID + "-hostpicker")) {
-        const style = this.doc.createElement("style");
-        style.id = STYLE_ID + "-hostpicker";
-        style.textContent = HOST_PICKER_RAISE_CSS;
-        this.doc.head.appendChild(style);
-        this.disposers.push(() => style.remove());
-      }
-    });
+    this.hostPickerPending = null; // the mount in flight, so a click while it loads waits for it
+    this.ensureHostPicker();
     this.refresh();
     this.win.__kirocrewIde = Object.freeze({
       show: () => this.show(), hide: () => this.hide(), toggle: () => (this.shown ? this.hide() : this.show()),
@@ -943,19 +925,78 @@ export class IdeLayer {
   }
 
   /**
+   * Mount the dashboard's own picker when this dashboard carries it; resolves
+   * with the controller (the one already mounted, or the one mounted now) or
+   * null. Called at construction and again from "Open a folder…" when nothing
+   * is mounted yet: on KiroCrew 0.14 the host's module registry the picker
+   * lives in is loaded on demand, so the first try at dashboard load can miss
+   * and a later one succeed (hostpicker.mjs demands the registry chunk itself).
+   * `scoped`: the layer has no app scope of its own, so the SDK picker (0.13+)
+   * renders under the mod's app name with the listing paths app.json declares;
+   * the chunk route (≤ 0.12) needs none.
+   */
+  ensureHostPicker() {
+    if (this.hostPicker) return Promise.resolve(this.hostPicker);
+    if (this.hostPickerPending) return this.hostPickerPending;
+    this.hostPickerPending = loadHostPicker(this.doc, { win: this.win, scoped: true }).then((Component) => {
+      this.hostPickerPending = null;
+      if (!Component || this.disposed) return null;
+      if (this.hostPicker) return this.hostPicker;
+      const picker = mountHostPicker(Component, {
+        win: this.win, doc: this.doc,
+        onSelect: (path) => this.openWorkspace(path).then(() => this.setWsMenuOpen(false)).catch((err) => { this.ctx.log.warn("open failed", err); }),
+        onClose: () => { if (this.opener && this.opener.host) { this.opener = null; this.render(); } },
+      });
+      if (!picker) return null;
+      this.hostPicker = picker;
+      this.disposers.push(() => picker.dispose());
+      if (!this.doc.getElementById(STYLE_ID + "-hostpicker")) {
+        const style = this.doc.createElement("style");
+        style.id = STYLE_ID + "-hostpicker";
+        style.textContent = HOST_PICKER_RAISE_CSS;
+        this.doc.head.appendChild(style);
+        this.disposers.push(() => style.remove());
+      }
+      return picker;
+    }, () => { this.hostPickerPending = null; return null; });
+    return this.hostPickerPending;
+  }
+
+  /**
    * Begin "Open a folder…": the dashboard's own picker when it is mounted
    * (anchored under the IDE tag, over the fullscreen layer), otherwise the
-   * menu's built-in path box and directory list.
+   * menu's built-in path box and directory list. With no picker mounted yet
+   * and the host picker wanted, one more attempt is made first (the registry
+   * may have arrived since the layer loaded); the menu's form is the answer
+   * only when that attempt comes back empty.
    */
   startOpener() {
-    if (this.hostPicker && this.useHostPicker !== false) {
-      this.opener = { host: true, path: "", listing: null, error: null, busy: false };
+    if (this.hostPicker && this.useHostPicker !== false) { this.openHostPicker(); return; }
+    if (this.useHostPicker !== false && !this.hostPicker) {
+      const attempt = this.ensureHostPicker();
+      this.opener = { host: true, pending: true, path: "", listing: null, error: null, busy: false };
       this.render();
-      const tag = this.root && this.root.querySelector('[data-testid="kirocrew-ide-tag"]');
-      const rect = tag ? tag.getBoundingClientRect() : { top: 0, bottom: 30, left: 84, right: 484, width: 400, height: 30 };
-      this.hostPicker.open(rect);
+      attempt.then((picker) => {
+        if (this.disposed || !this.opener || !this.opener.pending) return;   // the menu closed, or the user moved on
+        if (picker && this.useHostPicker !== false) { this.openHostPicker(); return; }
+        this.startFallbackOpener();
+      });
       return;
     }
+    this.startFallbackOpener();
+  }
+
+  /** The dashboard's picker, anchored under the IDE tag. */
+  openHostPicker() {
+    this.opener = { host: true, path: "", listing: null, error: null, busy: false };
+    this.render();
+    const tag = this.root && this.root.querySelector('[data-testid="kirocrew-ide-tag"]');
+    const rect = tag ? tag.getBoundingClientRect() : { top: 0, bottom: 30, left: 84, right: 484, width: 400, height: 30 };
+    this.hostPicker.open(rect);
+  }
+
+  /** The menu's own path box and directory list. */
+  startFallbackOpener() {
     this.opener = { path: "", listing: null, error: null, busy: false };
     this.render();
     this.browse("~");

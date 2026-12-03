@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP_NAME, HOST_PICKER_RAISE_CSS, HOST_PICKER_SELECTOR, SDK_PICKER_PATHS, hostModules, hostPickerUrl, hostReact, loadHostPicker, mountHostPicker, sdkPicker } from "../spa/hostpicker.mjs";
+import { APP_NAME, HOST_PICKER_RAISE_CSS, HOST_PICKER_SELECTOR, SDK_PICKER_PATHS, demandHostModules, hostModules, hostPickerUrl, hostReact, loadHostPicker, mountHostPicker, registryCarrierUrls, registryChunkFrom, sdkPicker } from "../spa/hostpicker.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -104,6 +104,97 @@ test("loadHostPicker prefers the SDK picker (0.13+), falls back to the chunk (�
   assert.equal(await loadHostPicker(docWith(["/assets/ProjectPicker-x3.js"]), { win: win12, importer: async () => ({ t: "not a function" }), waitMs: 0 }), null);
   // no registry at all (the probe's stub realm): the chunk route still works
   assert.equal(await loadHostPicker(docWith(["/assets/ProjectPicker-x4.js"]), { win: {}, importer, waitMs: 0 }), Chunk);
+});
+
+/** A 0.14 document: the first-load chunks preloaded, the main script, no registry on the window until the shared-modules chunk runs. */
+function doc14(links = ["/assets/first-load-shared-kJtq.js", "/assets/first-load-0-53Ij.js", "/assets/first-load-1-L3u4.js"], main = "/assets/main-BBJO.js") {
+  const made = [];
+  return {
+    made,
+    head: { appendChild(el) { made.push(el); } },
+    createElement(tag) { return { tag }; },
+    querySelector(sel) { if (sel.includes('rel="stylesheet"')) return made.find((e) => sel.includes(e.href)) || null; return null; },
+    querySelectorAll(sel) {
+      const out = [];
+      if (sel.includes("first-load-")) for (const href of links) out.push({ getAttribute: (a) => (a === "href" ? href : null) });
+      if (sel.includes("main-") && main) out.push({ getAttribute: (a) => (a === "src" ? main : null) });
+      return out;
+    },
+  };
+}
+const CHUNK_TEXT_14 = 'function S0(){if(!b0){let e={demanded:!1};x0=e;let t=L(()=>import(`./shared-modules-BZREoWyd.js`),__vite__mapDeps([55,1,2]))}}E0=/\\/assets\\/shared-modules-[^/\\s]*\\.(?:js|css)\\b/;m.f=["assets/first-load-0.js","assets/shared-modules-BZREoWyd.js","assets/first-load-shared-CcfQVIQP.css"]';
+
+test("registryCarrierUrls / registryChunkFrom: the 0.14 first-load chunks name the lazy registry chunk; no hash hardcoded", () => {
+  assert.deepEqual(registryCarrierUrls(doc14()), ["/assets/first-load-shared-kJtq.js", "/assets/first-load-0-53Ij.js", "/assets/first-load-1-L3u4.js", "/assets/main-BBJO.js"], "preloads first, the main script last, in document order");
+  assert.deepEqual(registryCarrierUrls({}), []);
+  assert.deepEqual(registryChunkFrom(CHUNK_TEXT_14), { js: "/assets/shared-modules-BZREoWyd.js", css: [] }, "the import() names the chunk; the host's own detection regex and a CSS of another chunk are not mistaken for it");
+  assert.deepEqual(registryChunkFrom("import(`./shared-modules-abc.js`); link `assets/shared-modules-abc.css`"), { js: "/assets/shared-modules-abc.js", css: ["/assets/shared-modules-abc.css"] });
+  assert.equal(registryChunkFrom("nothing here; /assets/first-load-0-x.js"), null);
+  assert.equal(registryChunkFrom(""), null);
+  // Against a real 0.14+ dashboard build when one is named: KIDE_DASHBOARD_ASSETS=<…/static/dist/assets>.
+  const real = process.env.KIDE_DASHBOARD_ASSETS || "";
+  if (real && fs.existsSync(real)) {
+    const first = fs.readdirSync(real).filter((f) => /^first-load-\d+-[\w-]+\.js$/.test(f)).sort();
+    const found = first.map((f) => registryChunkFrom(fs.readFileSync(path.join(real, f), "utf8"))).find(Boolean);
+    const shared = fs.readdirSync(real).find((f) => /^shared-modules-[\w-]+\.js$/.test(f));
+    assert.ok(found && shared, "the installed 0.14 names its registry chunk in a first-load chunk");
+    assert.equal(found.js, "/assets/" + shared);
+    assert.match(fs.readFileSync(path.join(real, shared), "utf8"), /__kirocrew_modules=\{/, "and that chunk is the one that installs the registry");
+  }
+});
+
+test("demandHostModules: imports the registry chunk the carriers name, links its CSS once, reads the registry it installed; null without a carrier or on a failed import", async () => {
+  const fetched = [], imported = [];
+  const win = {};
+  const fetcher = async (url) => {
+    fetched.push(url);
+    if (url.includes("first-load-0")) return { ok: true, text: async () => CHUNK_TEXT_14 + ' `assets/shared-modules-BZREoWyd.css`' };
+    return { ok: true, text: async () => "no registry named here" };
+  };
+  const importer = async (url) => { imported.push(url); win.__kirocrew_modules = { react: {} }; return {}; };
+  const doc = doc14();
+  assert.deepEqual(await demandHostModules(doc, win, { fetcher, importer }), { react: {} });
+  assert.deepEqual(fetched, ["/assets/first-load-shared-kJtq.js", "/assets/first-load-0-53Ij.js"], "stops at the first carrier that names the chunk");
+  assert.deepEqual(imported, ["/assets/shared-modules-BZREoWyd.js"]);
+  assert.deepEqual(doc.made.map((e) => [e.rel, e.href]), [["stylesheet", "/assets/shared-modules-BZREoWyd.css"]], "the chunk's CSS is linked");
+  // Already present: nothing fetched or imported.
+  fetched.length = 0; imported.length = 0;
+  assert.deepEqual(await demandHostModules(doc, win, { fetcher, importer }), { react: {} });
+  assert.deepEqual([fetched, imported], [[], []]);
+  // A 0.13 dashboard whose main bundle is still running: carriers name no chunk → null (the caller then waits).
+  assert.equal(await demandHostModules(doc14(["/assets/first-load-shared-x.js"], null), {}, { fetcher: async () => ({ ok: true, text: async () => "eager registry lives in main" }), importer }), null);
+  // No carriers at all (≤ 0.12, the probe's stub realm), a fetch that fails, an import that fails: null, never a rejection.
+  assert.equal(await demandHostModules({}, {}, { fetcher, importer }), null);
+  assert.equal(await demandHostModules(doc14(), {}, { fetcher: async () => { throw new Error("offline"); }, importer }), null);
+  assert.equal(await demandHostModules(doc14(), {}, { fetcher, importer: async () => { throw new Error("404"); } }), null);
+  // The chunk ran but installed nothing: null.
+  assert.equal(await demandHostModules(doc14(), {}, { fetcher, importer: async () => ({}) }), null);
+});
+
+test("loadHostPicker on 0.14: the lazy registry is demanded, the SDK picker found; a miss is not cached", async () => {
+  const win = {};
+  const doc = doc14();
+  const React = { createElement: (C, props, ...children) => ({ C, props, children }) };
+  let installs = 0;
+  const fetcher = async (url) => ({ ok: true, text: async () => (url.includes("first-load-0") ? CHUNK_TEXT_14 : "") });
+  const importer = async (url) => {
+    if (url.includes("shared-modules")) { installs++; win.__kirocrew_modules = { react: React, "react-dom": { createRoot() {} }, "@kirocrew/app-sdk": { ProjectPicker: function ProjectPicker() { return null; }, AppApiProvider: function AppApiProvider() { return null; } } }; }
+    return {};
+  };
+  const picker = await loadHostPicker(doc, { win, fetcher, importer, waitMs: 0, scoped: true });
+  assert.equal(typeof picker, "function", "the SDK picker, scoped for the layer");
+  assert.equal(picker.displayName, "KirocrewIdeScopedProjectPicker");
+  assert.equal(installs, 1);
+  assert.equal(await loadHostPicker(doc, { win, fetcher, importer, waitMs: 0, scoped: true }), picker, "cached once found");
+  // A document whose registry never comes: null now, but asked again on the next call (no cached miss).
+  const dead = doc14();
+  const deadWin = {};
+  const failing = async () => { throw new Error("404"); };
+  assert.equal(await loadHostPicker(dead, { win: deadWin, fetcher, importer: failing, waitMs: 0, scoped: true }), null);
+  const Later = function ProjectPicker() { return null; };
+  deadWin.__kirocrew_modules = { react: React, "react-dom": { createRoot() {} }, "@kirocrew/app-sdk": { ProjectPicker: Later, AppApiProvider: function AppApiProvider() { return null; } } };
+  const second = await loadHostPicker(dead, { win: deadWin, fetcher, importer: failing, waitMs: 0, scoped: true });
+  assert.equal(typeof second, "function", "the registry arrived after the first miss: the second call finds it");
 });
 
 test("hostReact needs the host's shared react + react-dom with createRoot", () => {

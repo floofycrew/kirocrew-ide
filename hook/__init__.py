@@ -2620,6 +2620,65 @@ def _inject_quick_input_seed(html, position=None):
     return html.replace("</head>", QUICK_INPUT_SEED_SCRIPT + "</head>", 1)
 
 
+#: Terminal paste inside the KiroCrew desktop app. The web workbench pastes
+#: into the terminal through `navigator.clipboard.readText()` (the
+#: `workbench.action.terminal.paste` command on ⌘/Ctrl+V, registered only when
+#: that API exists: `BrowserFeatures.clipboard.readText`), while the editor
+#: takes the browser's native paste event and needs no permission. The desktop
+#: app is Electron, and its permission handler grants `clipboard-sanitized-write`
+#: but denies `clipboard-read` to the dashboard on purpose (KiroCrew
+#: `website/electron/permission-handler.js`: "clipboard-read is not granted";
+#: its tests assert "still DENIES clipboard READ to the dashboard"), so in the
+#: desktop app every terminal paste raised the workbench's sticky "Unable to read
+#: from the browser's clipboard" error while the editor pasted fine
+#: (2026-12-03). The served page therefore removes `readText` from the
+#: Clipboard prototype BEFORE the workbench boots when the page runs in an
+#: Electron shell (the user agent carries `Electron/<version>`; Chrome's never
+#: does): the workbench then takes the route it takes in Firefox and in
+#: insecure contexts — no paste command, ⌘/Ctrl+V falls through to xterm's
+#: textarea, the native paste event lands in the terminal. The terminal's
+#: right-click Paste turns into VS Code's own hint ("try ⌘+V"), and the
+#: clipboard-read calls that failed before (an extension's
+#: `env.clipboard.readText`) still fail: nothing that worked is lost. Mod config
+#: TERMINAL_PASTE_KEY: `auto` (default: Electron shells), `on` (every browser),
+#: `off`. Revisit when the desktop app grants clipboard-read.
+TERMINAL_PASTE_KEY = "terminal_native_paste"
+TERMINAL_PASTE_MODES = ("auto", "on", "off")
+TERMINAL_PASTE_DEFAULT = "auto"
+TERMINAL_PASTE_SCRIPT = """<script id="kirocrew-ide-clipboard">
+(function () {
+  var MODE = "%s";
+  try {
+    var electron = /\\bElectron\\//.test(String(navigator.userAgent || ""));
+    if (MODE === "off" || (MODE === "auto" && !electron)) return;
+    // The method lives on the interface prototype (configurable, like every WebIDL
+    // operation); without it BrowserFeatures.clipboard.readText is false and the
+    // workbench registers no terminal paste command, so the keystroke reaches xterm.
+    var proto = typeof Clipboard === "function" ? Clipboard.prototype : null;
+    if (proto && typeof proto.readText === "function") delete proto.readText;
+    if (navigator.clipboard && Object.prototype.hasOwnProperty.call(navigator.clipboard, "readText")) delete navigator.clipboard.readText;
+  } catch (e) { /* never break the workbench over a paste shortcut */ }
+})();
+</script>"""
+
+
+def _terminal_paste_mode():
+    """The configured terminal-paste mode: one of TERMINAL_PASTE_MODES (default auto)."""
+    raw = _ctx.config.get(TERMINAL_PASTE_KEY) if _ctx else None
+    value = str(raw).strip().lower() if isinstance(raw, str) else ""
+    return value if value in TERMINAL_PASTE_MODES else TERMINAL_PASTE_DEFAULT
+
+
+def _inject_terminal_paste(html, mode=None):
+    """Hide the Clipboard read API in an Electron shell so the terminal pastes natively. Idempotent; `off` = no-op."""
+    if 'id="kirocrew-ide-clipboard"' in html or "</head>" not in html:
+        return html
+    mode = mode or _terminal_paste_mode()
+    if mode == "off":
+        return html
+    return html.replace("</head>", (TERMINAL_PASTE_SCRIPT % mode) + "</head>", 1)
+
+
 #: The side-bar sections (Specs, Steering, Skills, ... and every other view) are
 #: VS Code panes in one split view. A pane's body has a stock minimum of 120px
 #: (`Pane` in vs/base/browser/ui/splitview/paneview), so a section can never be
@@ -3139,6 +3198,7 @@ async def _proxy(request):
             body = _inject_activity_order(body)
             body = _inject_chrome_style(body)  # the command centre at half width (command_center_scale)
             body = _inject_quick_input_seed(body)  # the command palette opens centred, not over the title bar (quick_input_position)
+            body = _inject_terminal_paste(body)  # the desktop app denies clipboard reads: the terminal pastes natively there (terminal_native_paste)
             body = _inject_pane_min_query(body)  # the bundle URL carries the pane minimum (pane_min_body_px)
             # The App passes the dashboard's scheme on the frame URL (fresh at
             # every load); the file it also posts to is the fallback.

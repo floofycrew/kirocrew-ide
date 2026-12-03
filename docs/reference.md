@@ -47,7 +47,24 @@ the README names in one line.
   preloaded, and the mod imports that chunk (no build hash hardcoded). 0.13's
   bundler folded the picker into a `first-load-*` chunk, so until 0.38.2 a 0.13
   host found no chunk and got the mod's own combobox instead (seen on the
-  testing host, 2026-11-20). A dashboard with neither route gets the mod's own
+  testing host, 2026-11-20). **KiroCrew 0.14 made the module registry lazy**
+  (0.38.11): through 0.13 the main bundle set `window.__kirocrew_modules` as it
+  ran, so the SDK picker was there for anything loaded after the dashboard;
+  0.14 moved the registry into a `shared-modules-<hash>.js` chunk the host
+  `import()`s only when it mounts an app's UI (or prefetches on hover over an
+  app row). The App page still found it (the host loads the chunk before
+  importing the page), but the layer, loaded with the dashboard by FloofyCrew's
+  SPA host with no app around it, waited its five seconds, found nothing, and
+  cached "no host picker" for the document, so fullscreen's **Open a folder…**
+  fell back to the combobox again (2026-12-03, 0.14.0.6). The layer now
+  demands the registry the way the host does: the chunk's URL is not in the
+  document, but the `first-load-*` chunks the document preloads name it
+  (`import(\`./shared-modules-<hash>.js\`)`), so that text is read from the
+  browser's cache, the chunk imported (its dependencies are the first-load
+  chunks already on the page; the host's own later import meets it in the
+  module map), and the picker mounted — 146 ms on the live host. A miss is no
+  longer cached, and **Open a folder…** with no picker mounted makes one more
+  attempt before showing the combobox. A dashboard with neither route gets the mod's own
   combobox (recent workspaces, then the engine-side directory listing). The picker's box is
   raised above the fullscreen IDE by a rule keyed on its own `pp-…` element ids on *any*
   of its tabs; until 0.30.7 the rule named the Recent and Browse lists only, and KiroCrew
@@ -130,6 +147,31 @@ the README names in one line.
   per browser, only when that browser never positioned the palette itself, so
   a drag or a double-click reset of your own stands. `quick_input_position:
   top` (mod config) keeps the stock placement.
+- **Terminal paste in the desktop app** (0.38.12). In the KiroCrew desktop
+  app every ⌘V into the terminal raised the workbench's sticky "Unable to read
+  from the browser's clipboard" error while the editor pasted fine
+  (2026-12-03). The two paste differently: the editor takes the browser's
+  native paste event, which needs no permission; the terminal runs
+  `workbench.action.terminal.paste`, which calls
+  `navigator.clipboard.readText()`, and the workbench registers that command
+  (and its ⌘/Ctrl+V binding) only when the API exists
+  (`BrowserFeatures.clipboard.readText`). The desktop app is Electron, and its
+  permission handler grants clipboard *write* but denies `clipboard-read` to
+  the dashboard on purpose (`website/electron/permission-handler.js`; its
+  tests assert "still DENIES clipboard READ to the dashboard"), so the read
+  fails every time. The served workbench page now removes `readText` from the
+  Clipboard prototype before the workbench boots when the page runs in an
+  Electron shell (the user agent carries `Electron/<version>`; Chrome's never
+  does): the workbench then takes the route it takes in Firefox and in
+  insecure contexts — no paste command, the keystroke reaches xterm's
+  textarea, the native paste lands in the terminal. The terminal's right-click
+  Paste becomes VS Code's own hint ("try ⌘+V"), and reads that failed before
+  (an extension's `env.clipboard.readText`) still fail: nothing that worked is
+  lost. Verified against the real workbench headlessly with an Electron user
+  agent and clipboard-read denied: without the script the paste command
+  raises exactly that error and nothing lands; with it, a pasted shell
+  command runs. `terminal_native_paste`: `auto` (default) | `on` | `off`.
+  Revisit when the desktop app grants clipboard-read.
 - **Profiles follow you.** The web workbench keeps the profile list in the
   browser, per origin, so a profile imported in the desktop app used to be
   missing in a browser tab (or after the app's storage moved) while its data
@@ -1065,6 +1107,7 @@ all four paths and the cancellations.
 | `command_center_scale` | width of the title bar's command centre (the search pill) relative to the stock 38vw / 600px (default `0.5`, so half; `1` = stock width; floor 0.25). Served in the workbench page, so a reload applies it |
 | `pane_min_body_px` | the shortest a side-bar section (Specs, Steering, … and every other view) can be dragged to, in px of body under its 22px header (default `22`, one row; stock VS Code is `120`, which also turns the rewrite off). The stock minimum is a constructor default in the workbench bundle, so the proxy serves the bundle with it rewritten and versions the page's script URL with the value (a browser caches the stock bundle for a year). In a side bar too short for every section to have 142px, the stock value leaves every section at its minimum and VS Code disables every sash until one is collapsed |
 | `quick_input_position` | where the quick input (the command palette, every quick pick) opens: `center` (default) seeds VS Code's own centre alignment — 25% of the window's height, horizontally centred, the state `workbench.quickInput.viewState` holds after *Align Quick Input Center* — once per browser, and only in a browser that never positioned the palette itself (a drag, an alignment, a double-click reset all stand); `top` injects nothing and leaves the stock placement, over the title bar whenever the command centre is on. Served in the workbench page, so a reload applies it |
+| `terminal_native_paste` | terminal paste in a shell that denies clipboard reads: `auto` (default) removes `navigator.clipboard.readText` from the served workbench page when the user agent is an Electron shell (the KiroCrew desktop app denies `clipboard-read` on purpose), so the workbench registers no terminal paste command and ⌘/Ctrl+V falls through to xterm's native paste; `on` does so in every browser; `off` injects nothing. Served in the workbench page, so a reload applies it |
 | `engine.heap_mb` | V8 heap ceiling (MB) handed to the engine and every extension host through `NODE_OPTIONS --max-old-space-size` (default 8192; `0` leaves node's own ~4 GB). A ceiling, not a reservation. |
 | `engine.command` | full engine command template (`{port}` `{token}` `{folder}` `{auth}` `{basepath}` `{extensions}`) |
 | `engine.version` | pin the auto-installed openvscode-server version (default: latest release) |
@@ -1157,6 +1200,8 @@ node --test tests/*.test.mjs       # includes preview_highlight.test.mjs: the en
 tests/e2e/probe_extension.py <url>     # headless: the extension activates in the workbench
 tests/e2e/probe_pane_resize.py <url> [--height 640] [--stock]   # headless, against the engine port: the side-bar sections resize by sash drag with the hook's rewritten bundle (Pane minimum = pane_min_body_px, served by the route), shrink to header + minimum, and keep the sizes over a reload; --stock shows the engine's own bundle, where a 640px viewport leaves every section at 142px with every sash disabled
 tests/e2e/probe_profile.py <url> <profile> <udd>   # headless: bridge + seeded order in a non-default profile
+tests/e2e/probe_terminal_paste.py http://127.0.0.1:<engine-port>/kirocrew-ide/ <scratch-dir>   # headless, against the engine port, Electron user agent, clipboard-read denied: the paste command raises the clipboard error (control), the served page's script makes Ctrl/⌘+V paste natively (a pasted shell command runs)
+tests/e2e/probe_registry_demand.py <dashboard-url>   # headless, no sign-in: on 0.14+ window.__kirocrew_modules is absent after load and demandHostModules installs it with the SDK picker
 tests/e2e/probe_hosts.py               # headless, self-contained: the layer (host switcher, modes, workspaces) in stub realms
 tests/e2e/probe_chat_webview.py        # headless, self-contained: the chat webview's transcript (the thinking block) driven with the extension's own messages
 tests/e2e/probe_chat_shortcuts.py      # headless, self-contained: the chat webview's Kiro shortcuts — tab messages, the find bar's counts and Aa, approve-all / reject-all over staged approval cards, toolCardDisplayMode — plus a regression pass over the follow pill, lightbox, command tip, pinned prompt, recovery cards and thinking blocks
