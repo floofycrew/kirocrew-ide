@@ -125,8 +125,10 @@ mode until you pick a theme of your own.
   transcript says so. A spent usage limit and a model that is unavailable on the
   backend are never retried: waiting does not help either one.
 - **Several workspaces, one engine.** A tab row like a browser's; idle
-  workspaces sleep and wake in seconds. Profiles and themes follow you between
-  browsers.
+  workspaces sleep and wake in seconds. Profiles follow you between browsers,
+  and since 0.38.13 so do each profile's settings, colour theme and
+  keybindings, also when a tunnel moves the dashboard to another port (the
+  first load under a new port shows the stock colours for about two seconds).
 - **Extensions from both stores.** The Extensions view searches Open VSX and
   the Microsoft Marketplace together.
 
@@ -212,6 +214,7 @@ the FloofyCrew page):
 | `pane_min_body_px` | shortest a side-bar section can be dragged to (default 22, stock VS Code 120) |
 | `quick_input_position` | where the command palette (every quick pick) opens: `center` (default, 25% down, horizontally centred — VS Code's own *Align Quick Input Center*, seeded once per browser that never positioned it) or `top` (stock: over the title bar) |
 | `terminal_native_paste` | `auto` (default): inside the KiroCrew desktop app, where clipboard reads are denied, the terminal pastes through the browser's own paste event instead of the Clipboard API; `on` everywhere; `off` never |
+| `user_settings_follow` | on (default): each profile's `settings.json` and `keybindings.json`, which the web workbench keeps in the browser per origin, are mirrored on the host, seeded into a browser that has none (a new tunnel port, another browser, the desktop app) and updated in a browser whose own copy was not edited since it last matched the host; a copy edited in that browser is never replaced; `off` leaves them in the browser only |
 | `kas.idle_minutes` | minutes an idle `kiro-cli` child (Kiro modes) lives with no tab attached (default 30, `0` never) |
 | `kas.kiro_cli` | path of the kiro-cli the hook runs (default: PATH, then `~/.local/bin/kiro-cli`) |
 

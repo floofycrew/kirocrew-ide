@@ -2381,6 +2381,340 @@ def _inject_association_seed(html, record=None, authority=None):
     return html.replace("</head>", script + "</head>", 1)
 
 
+#: A PROFILE'S OWN SETTINGS are browser state as well, and the last piece that
+#: did not follow the user. The web workbench keeps every user settings file in
+#: the browser's IndexedDB user-data store (vscode-web-db / vscode-userdata-store,
+#: per origin): the Default profile's /User/settings.json (it also carries
+#: window.newWindowProfile, the "Use for New Windows" choice) and each
+#: profile's /User/profiles/<id>/settings.json (workbench.colorTheme among
+#: them), with keybindings.json beside each. The engine has no copy: a
+#: profile's folder on the host holds extensions.json and nothing else. So when
+#: the dashboard origin moves (Remote Crew hands the tunnel another loopback
+#: port, the desktop app's storage is reset, another browser), the profile list
+#: and the folder's profile arrive through the two seeds above, the profile
+#: loads, and it loads EMPTY: the stock colour theme, and no default profile
+#: for folders that have none of their own (2026-12-06: "cannot load the default
+#: vsc profile", then "vsc loads but the colour theme fell back to default",
+#: after the tunnel moved from localhost:7780 to localhost:7781).
+#:
+#: Same shape as the association record, one step further. The served document
+#: reports this browser's copies to the host (POST profiles/userdata) and the
+#: host keeps the newest report per file; every served document then carries the
+#: record and writes a file into the browser's store in two cases only. The
+#: browser has never held that file: it is seeded. Or the browser holds exactly
+#: the text it last reconciled (nothing was edited there since) and the host's
+#: copy has moved on: the host then holds a later edit made under another
+#: origin, and that edit is adopted. Without the second case the ports a tunnel
+#: rotates between would each keep their own ageing copy, and a theme picked
+#: under one port would revert whenever the tunnel came back on another. A copy
+#: that was edited in this browser, or that this browser held before it ever
+#: reconciled, is never replaced, and a file removed in this browser is not
+#: brought back. The
+#: write is queued on the database before the workbench opens it (this script
+#: runs in <head>; the workbench module runs after the document is parsed), and
+#: IndexedDB serves requests on one store in order, so the workbench's first read
+#: of its settings already finds the seeded file: no reload. (An origin's very
+#: first document still paints the stock base colours until the workbench has
+#: loaded the theme, as any first visit does: the workbench's cached copy of
+#: the last theme is per origin too, and that one is not seeded.)
+#:
+#: What a browser reports is what it CHANGED, never merely what it holds: each
+#: origin remembers (localStorage) a fingerprint of every file as of its last
+#: reconcile, and reports a file when its text no longer matches that
+#: fingerprint (an edit made in this browser), or when the host has no copy at
+#: all. An origin that was left behind with an older copy therefore cannot
+#: overwrite the record with it just by being opened again. Changes are seen
+#: live through the workbench's own cross-window change channel
+#: (BroadcastChannel "vscode.indexedDB.vscode-userdata.changes"), and once more
+#: on every load and when the document is hidden.
+USERDATA_FILE = "userdata.json"
+USERDATA_KEY = "user_settings_follow"
+USERDATA_ROUTE = "profiles/userdata"
+USERDATA_API = "/api/apps/floofycrew/mods/kirocrew-ide/api/" + USERDATA_ROUTE
+USERDATA_SYNC_KEY = "kirocrew-ide.userData.synced.v1"
+USERDATA_PATH_PATTERN = r"^/User/(?:profiles/(-?[0-9a-f]{1,16})/)?(?:settings|keybindings)\.json$"
+USERDATA_MAX_BYTES = 256 * 1024
+USERDATA_MAX_FILES = 200
+_USERDATA_PATH_RE = re.compile(USERDATA_PATH_PATTERN)
+USERDATA_SEED_SCRIPT = """<script id="kirocrew-ide-userdata">
+(function () {
+  var known = %s;
+  var API = %s;
+  var SYNC = %s;
+  var ALLOW = new RegExp(%s);
+  var DB = "vscode-web-db", STORE = "vscode-userdata-store", LOCAL = "local:";
+  try {
+    var fingerprint = function (text) {
+      var h = 5381;
+      for (var i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+      return text.length + ":" + (h >>> 0).toString(16);
+    };
+    var readSync = function () {
+      try { var o = JSON.parse(localStorage.getItem(SYNC) || "{}"); return o && typeof o === "object" && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
+    };
+    var writeSync = function (o) { try { localStorage.setItem(SYNC, JSON.stringify(o)); } catch (e) { return; } };
+    var decode = function (raw) {
+      try { return typeof raw === "string" ? raw : new TextDecoder().decode(raw); } catch (e) { return null; }
+    };
+    var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+
+    // Report what this browser changed (or holds when the host holds nothing).
+    var decide = function (texts, done) {
+      var synced = readSync(), send = {}, dirty = false;
+      Object.keys(texts).forEach(function (path) {
+        var mine = fingerprint(texts[path]), base = synced[path];
+        if (!has(known, path)) {
+          send[path] = texts[path];  // the host holds nothing for this file: this copy starts the record
+        } else if (base === undefined) {
+          // First sight of a file this browser already had while the host holds one too. Equal:
+          // reconciled. Different: both stay as they are, and this text is remembered under the
+          // LOCAL mark, which only serves to notice a later edit here. It never counts as
+          // reconciled, so the seed above cannot take it for a copy that may be replaced.
+          synced[path] = mine === fingerprint(known[path]) ? mine : LOCAL + mine; dirty = true;
+        } else if (base !== mine && base !== LOCAL + mine) {
+          send[path] = texts[path];  // edited in this browser since it was last seen
+        }
+      });
+      if (dirty) writeSync(synced);
+      if (!Object.keys(send).length) { done(); return; }
+      var body = JSON.stringify({ files: send });
+      fetch(API, { method: "POST", credentials: "same-origin", keepalive: body.length < 60000,
+                   headers: { "Content-Type": "application/json" }, body: body })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (reply) {
+          if (reply && reply.ok && Array.isArray(reply.accepted)) {
+            var now = readSync();
+            reply.accepted.forEach(function (path) {
+              if (has(send, path)) { now[path] = fingerprint(send[path]); known[path] = send[path]; }
+            });
+            writeSync(now);
+          }
+          done();
+        }, function () { done(); });
+    };
+    var busy = false, again = false;
+    var reconcile = function () {
+      if (busy) { again = true; return; }
+      busy = true;
+      var done = function () { busy = false; if (again) { again = false; reconcile(); } };
+      var open;
+      try { open = indexedDB.open(DB); } catch (e) { done(); return; }
+      // Never create the database from here: only the seed below and the workbench do.
+      open.onupgradeneeded = function () { try { open.transaction.abort(); } catch (e) { return; } };
+      open.onerror = function () { done(); };
+      open.onsuccess = function () {
+        var db = open.result;
+        db.onversionchange = function () { try { db.close(); } catch (e) { return; } };
+        if (!db.objectStoreNames.contains(STORE)) { db.close(); done(); return; }
+        var store;
+        try { store = db.transaction(STORE, "readonly").objectStore(STORE); } catch (e) { db.close(); done(); return; }
+        var keys = store.getAllKeys();
+        keys.onerror = function () { db.close(); done(); };
+        keys.onsuccess = function () {
+          var paths = (keys.result || []).filter(function (k) { return typeof k === "string" && ALLOW.test(k); });
+          var texts = {}, left = paths.length;
+          var one = function () { left -= 1; if (left < 1) { db.close(); decide(texts, done); } };
+          if (!left) { db.close(); done(); return; }
+          paths.forEach(function (path) {
+            var get = store.get(path);
+            get.onsuccess = function () { var text = decode(get.result); if (text !== null) texts[path] = text; one(); };
+            get.onerror = one;
+          });
+        };
+      };
+    };
+
+    // Seed: a file the host holds and this browser lacks, written before the workbench opens the store.
+    var open = indexedDB.open(DB);
+    open.onupgradeneeded = function () {
+      // No database on this origin yet (a first visit). Make the one store this script needs; the
+      // workbench opens the database at its own, higher version and adds its other stores then.
+      var db = open.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+    };
+    open.onsuccess = function () {
+      var db = open.result;
+      db.onversionchange = function () { try { db.close(); } catch (e) { return; } };
+      if (!db.objectStoreNames.contains(STORE)) { db.close(); return; }
+      var tx;
+      try { tx = db.transaction(STORE, "readwrite"); } catch (e) { db.close(); return; }
+      var store = tx.objectStore(STORE), synced = readSync(), touched = false;
+      Object.keys(known).forEach(function (path) {
+        if (!ALLOW.test(path) || typeof known[path] !== "string") return;
+        var theirs = fingerprint(known[path]), base = synced[path];
+        var held = store.get(path);
+        held.onsuccess = function () {
+          var write = false;
+          if (held.result === undefined) {
+            // No such file here. This browser never held one: seed it. It held one and the file
+            // is gone: it was removed in this browser, and a removal is not undone.
+            write = base === undefined;
+          } else {
+            var text = decode(held.result);
+            if (text === null) return;
+            var mine = fingerprint(text);
+            if (mine === theirs) { if (base !== mine) { synced[path] = mine; touched = true; } return; }
+            // A different copy here. It stays, unless it is exactly what this browser last
+            // reconciled with the host (seeded, reported and accepted, or found equal) and
+            // nothing was edited here since, while the host's copy has moved on: then the host
+            // holds a later edit made under another origin, and it follows the user here. A
+            // copy edited here is never replaced, and neither is one this browser held before
+            // it ever agreed with the host: that one carries the LOCAL mark, which is not a
+            // bare fingerprint and so never equals `mine`.
+            write = base === mine;
+          }
+          if (!write) return;
+          store.put(new TextEncoder().encode(known[path]), path);
+          synced[path] = theirs;
+          touched = true;
+        };
+      });
+      tx.oncomplete = function () { db.close(); if (touched) writeSync(synced); reconcile(); };
+      tx.onabort = function () { try { db.close(); } catch (e) { return; } };
+    };
+
+    var timer = null;
+    var schedule = function () { if (timer) clearTimeout(timer); timer = setTimeout(function () { timer = null; reconcile(); }, 1500); };
+    try { var channel = new BroadcastChannel("vscode.indexedDB.vscode-userdata.changes"); channel.onmessage = schedule; } catch (e) { timer = null; }
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") reconcile(); });
+  } catch (e) { return; }  // never break the workbench over a mirror
+})();
+</script>"""
+
+
+def _userdata_path():
+    return os.path.join(os.path.dirname(_state_path()), USERDATA_FILE)
+
+
+def _userdata_enabled():
+    """The user_settings_follow switch (default on); false, off or no keeps settings where the browser put them, as before 0.38.13."""
+    raw = _ctx.config.get(USERDATA_KEY) if _ctx is not None else None
+    if raw is None:
+        return True
+    return str(raw).strip().lower() not in ("false", "off", "no", "disabled")
+
+
+def _userdata_profile(path):
+    """The profile id a user-data path belongs to ('' for the Default profile), or None when the path is not one we mirror."""
+    match = _USERDATA_PATH_RE.match(path) if isinstance(path, str) else None
+    if not match:
+        return None
+    return match.group(1) or ""
+
+
+def _read_userdata(path=None):
+    """The record: {"<user-data path>": {"text": str, "at": float, "from": str}}. Anything malformed reads as absent."""
+    try:
+        with open(path or _userdata_path(), "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except Exception:  # noqa: BLE001
+        return {}
+    files = doc.get("files") if isinstance(doc, dict) else None
+    out = {}
+    for key, entry in (files.items() if isinstance(files, dict) else []):
+        if _userdata_profile(key) is None or not isinstance(entry, dict) or not isinstance(entry.get("text"), str):
+            continue
+        out[key] = {"text": entry["text"], "at": entry.get("at") or 0, "from": str(entry.get("from") or "")}
+    return out
+
+
+def _record_userdata(incoming, source="", path=None, dirs_path=None):
+    """Merge a browser's report into the record. Returns (accepted paths, changed count).
+
+    A path must be one of the mirrored files, its text a string within the size
+    cap, and a profile's file must belong to a profile that has its data folder
+    on this host. Identical text is accepted and changes nothing.
+    """
+    dirs_path = dirs_path or PROFILE_DIRS_PATH
+    target = path or _userdata_path()
+    record = _read_userdata(target)
+    accepted, changed = [], 0
+    for key in sorted(incoming.keys() if isinstance(incoming, dict) else []):
+        text = incoming[key]
+        pid = _userdata_profile(key)
+        if pid is None or not isinstance(text, str):
+            continue
+        if len(text.encode("utf-8", "replace")) > USERDATA_MAX_BYTES:
+            continue
+        if pid and not os.path.isdir(os.path.join(dirs_path, pid)):
+            continue
+        if key not in record and len(record) >= USERDATA_MAX_FILES:
+            continue
+        accepted.append(key)
+        if key in record and record[key]["text"] == text:
+            continue
+        record[key] = {"text": text, "at": time.time(), "from": source}
+        changed += 1
+    if changed:
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = target + ".tmp"
+        # Settings can hold whatever the user typed into them: owner-only, like the host's own state files.
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump({"at": time.time(), "files": record}, fh)
+        os.replace(tmp, target)
+    return accepted, changed
+
+
+def _recorded_userdata(path=None, dirs_path=None):
+    """The record as the seed ships it: {path: text}, a profile's files only while the profile still has its data folder."""
+    dirs_path = dirs_path or PROFILE_DIRS_PATH
+    out = {}
+    for key, entry in _read_userdata(path).items():
+        pid = _userdata_profile(key)
+        if pid and not os.path.isdir(os.path.join(dirs_path, pid)):
+            continue
+        out[key] = entry["text"]
+    return out
+
+
+def _userdata_get(_request):
+    """GET profiles/userdata: what the host holds, without the texts (path, size, when and which origin reported it)."""
+    files = [{"path": key, "bytes": len(entry["text"].encode("utf-8", "replace")), "at": entry["at"], "from": entry["from"]}
+             for key, entry in sorted(_read_userdata().items())]
+    return {"enabled": _userdata_enabled(), "files": files}
+
+
+def _userdata_set(request):
+    """POST profiles/userdata {"files": {"<user-data path>": "<text>"}}: the settings files a browser changed."""
+    if not _userdata_enabled():
+        return (409, {"error": "%s is off" % USERDATA_KEY})
+    try:
+        body = request.json() or {}
+    except Exception:  # noqa: BLE001
+        body = {}
+    files = body.get("files") if isinstance(body, dict) else None
+    if not isinstance(files, dict):
+        return (400, {"error": "files must be an object of {\"<user-data path>\": \"<text>\"}"})
+    if len(files) > USERDATA_MAX_FILES:
+        return (400, {"error": "at most %d files per report" % USERDATA_MAX_FILES})
+    accepted, changed = _record_userdata(files, source=_request_authority(request) or "")
+    return {"ok": True, "accepted": accepted, "changed": changed}
+
+
+def _script_json(value):
+    """JSON for the body of an inline <script>: no "<" survives, so no text can end the element or open a comment."""
+    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def _inject_userdata_seed(html, files=None):
+    """Seed the host's copy of the user settings files a browser lacks, and report the ones it changes. Idempotent.
+
+    Injected before the new-window-profile seed: that one reads the Default
+    profile's settings from the same store, and requests on a store are served
+    in order, so it reads what this one wrote.
+    """
+    if 'id="kirocrew-ide-userdata"' in html or "</head>" not in html:
+        return html
+    if files is None:
+        if not _userdata_enabled():
+            return html
+        files = _recorded_userdata()
+    script = USERDATA_SEED_SCRIPT % (_script_json(files), _script_json(USERDATA_API), _script_json(USERDATA_SYNC_KEY),
+                                     _script_json(USERDATA_PATH_PATTERN))
+    return html.replace("</head>", script + "</head>", 1)
+
+
 #: The profile a workspace opens in. The web workbench decides it from the URL
 #: (?payload=[["profile","<name>"]], its own switch-profile reload), else from
 #: the folder's association, else it is the Default profile — and nothing
@@ -3194,6 +3528,7 @@ async def _proxy(request):
             body = _inject_gallery(body)  # the browser's gallery client reads the page, not product.json
             body = _inject_profile_seed(body)  # before the order seed: it reads the merged list
             body = _inject_association_seed(body)  # after the list seed (validates ids against it), before the two that read the association
+            body = _inject_userdata_seed(body)  # before the new-window seed: that one reads the Default profile's settings this one may write
             body = _inject_new_window_profile(body)  # after the list seed (it needs the names), before the order seed (it reads the payload)
             body = _inject_activity_order(body)
             body = _inject_chrome_style(body)  # the command centre at half width (command_center_scale)
@@ -3457,6 +3792,8 @@ def activate(ctx):
     ctx.routes.add("POST", "settings/idle-unload", _set_idle_unload)
     ctx.routes.add("GET", "profiles/associations", _associations_get)
     ctx.routes.add("POST", "profiles/associations", _associations_set)
+    ctx.routes.add("GET", USERDATA_ROUTE, _userdata_get)
+    ctx.routes.add("POST", USERDATA_ROUTE, _userdata_set)
     ctx.routes.add("GET", "engines", _engines)
     ctx.routes.add("POST", "engines/install", _engines_install)
     ctx.routes.add("POST", "extensions/install", _extensions_install)

@@ -246,6 +246,42 @@ the README names in one line.
   live document (real → Default), is reported by the layer as `cleared` and
   removed from the host record, so it is not brought back. The host pins the
   record by the dashboard host the browser reported from (its `Host` header).
+- **A profile's settings follow you too** (0.38.13). The profile list and the
+  folder's profile reached a new browser, and the profile then loaded empty:
+  the web workbench keeps every profile's `settings.json` and
+  `keybindings.json` in the browser's own user-data store (IndexedDB
+  `vscode-web-db` / `vscode-userdata-store`, per origin), and the engine has
+  no copy; a profile's folder on the host holds `extensions.json` and nothing
+  else. So when the dashboard origin moved, the profile came back with the
+  stock colour theme, and the Profiles editor's **Use for New Windows** choice
+  (a setting in the Default profile's file) was gone with it, so a folder with
+  no profile of its own opened in Default. A Remote Crew tunnel that lands on
+  another loopback port is enough: `localhost:7780` and `localhost:7781` are
+  two origins (2026-12-06, "cannot load the default vsc profile", then "vsc
+  loads but the colour theme fell back to default"). The served document now
+  reports the settings files this browser changes to the host
+  (`POST profiles/userdata`; live, through the workbench's own cross-window
+  change channel, and once on every load), and seeds the host's copy of a file
+  into a browser that has none, queued on the store before the workbench opens
+  it, so the profile's theme applies in that same load, without a reload (the
+  very first document of a new origin paints the stock base colours until the
+  workbench has loaded the theme, about two seconds in a headless run through a
+  tunnel, as any first visit does). A browser reports
+  only what it changed (it keeps a fingerprint of each file as of its last
+  reconcile), so an origin left behind with an older copy cannot overwrite the
+  record by being opened again; and when such an origin holds exactly the text
+  it last reconciled while the host's copy has moved on, it adopts the host's
+  copy, a later edit made under another origin. That is what keeps the ports a
+  tunnel rotates between from each ageing its own copy, where a theme picked
+  under one port would revert whenever the tunnel came back on another. A copy
+  edited in that browser, or held there before it first reconciled, is never
+  replaced, and a file removed there is not brought back. A browser that
+  already held its own different copy before this release keeps it; change any
+  setting once in the browser that has the copy you want and the others follow
+  on their next load. The record is `userdata.json` in the mod's data folder,
+  owner-readable only: settings can hold whatever you typed into them. Not
+  covered: UI state (layout, recently opened, workspace trust answers), which
+  lives in other per-origin stores. `user_settings_follow`: on (default) | off.
 - **KiroCrew Chat** in the IDE's secondary side bar (the built-in AI chat is
   turned off): tabs, one KiroCrew session per tab, per-project **History**
   (every session whose project is the open folder — created here or in the
@@ -1108,6 +1144,7 @@ all four paths and the cancellations.
 | `pane_min_body_px` | the shortest a side-bar section (Specs, Steering, … and every other view) can be dragged to, in px of body under its 22px header (default `22`, one row; stock VS Code is `120`, which also turns the rewrite off). The stock minimum is a constructor default in the workbench bundle, so the proxy serves the bundle with it rewritten and versions the page's script URL with the value (a browser caches the stock bundle for a year). In a side bar too short for every section to have 142px, the stock value leaves every section at its minimum and VS Code disables every sash until one is collapsed |
 | `quick_input_position` | where the quick input (the command palette, every quick pick) opens: `center` (default) seeds VS Code's own centre alignment — 25% of the window's height, horizontally centred, the state `workbench.quickInput.viewState` holds after *Align Quick Input Center* — once per browser, and only in a browser that never positioned the palette itself (a drag, an alignment, a double-click reset all stand); `top` injects nothing and leaves the stock placement, over the title bar whenever the command centre is on. Served in the workbench page, so a reload applies it |
 | `terminal_native_paste` | terminal paste in a shell that denies clipboard reads: `auto` (default) removes `navigator.clipboard.readText` from the served workbench page when the user agent is an Electron shell (the KiroCrew desktop app denies `clipboard-read` on purpose), so the workbench registers no terminal paste command and ⌘/Ctrl+V falls through to xterm's native paste; `on` does so in every browser; `off` injects nothing. Served in the workbench page, so a reload applies it |
+| `user_settings_follow` | each profile's `settings.json` and `keybindings.json` follow you to another dashboard origin (a tunnel that lands on another port, another browser, the desktop app): on (default) mirrors the files a browser changes in `userdata.json` in the mod's data folder (owner-readable only), seeds them into a browser that never held them and updates a browser whose own copy was not edited since it last matched; `off` (or `false`, `no`, `disabled`) injects nothing and refuses reports, leaving the files in each browser as before 0.38.13. Served in the workbench page, so a reload applies it |
 | `engine.heap_mb` | V8 heap ceiling (MB) handed to the engine and every extension host through `NODE_OPTIONS --max-old-space-size` (default 8192; `0` leaves node's own ~4 GB). A ceiling, not a reservation. |
 | `engine.command` | full engine command template (`{port}` `{token}` `{folder}` `{auth}` `{basepath}` `{extensions}`) |
 | `engine.version` | pin the auto-installed openvscode-server version (default: latest release) |
