@@ -270,6 +270,20 @@ export function chipMarkup(host, lit, { sub = false } = {}) {
   return { className: base + state, style, html: GLYPH + '<span class="tb-drop-crew-name truncate max-w-[140px]">' + escapeHtml(label) + "</span>" };
 }
 
+/**
+ * Where the chip goes when KiroCrew shows no crew switcher and the chip rides on
+ * FloofyCrew's `topbar` surface (the `<header class="topbar">` itself). That
+ * header is a three-column CSS grid (left group / search / right group, KiroCrew
+ * 0.14 and 0.15 alike), so a fourth child wraps onto a second grid row: the chip
+ * sat 40px down over the sidebar's logo, as wide as the left column, its label
+ * hidden by the bar's compaction. The left group is the flex row the switcher
+ * itself lives in, so the chip joins it; a bar without one keeps the old place.
+ */
+export function topbarSlot(topbar) {
+  if (!topbar || typeof topbar.querySelector !== "function") return topbar;
+  return topbar.querySelector(":scope > .tb-left") || topbar;
+}
+
 /** The style a host chip wears while the IDE segment hangs off it (right corners squared). */
 const ANCHOR_STYLE = { borderTopRightRadius: "0", borderBottomRightRadius: "0" };
 
@@ -1785,7 +1799,7 @@ export class IdeLayer {
         this.setAnchor(null);
         return;
       }
-      row = topbar;
+      row = topbarSlot(topbar);
       floating = true;
     }
     if (!chip) {

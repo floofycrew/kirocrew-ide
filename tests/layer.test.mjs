@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const { APP_ROUTE, chipMarkup, stackEntries, subTagStyle } = await import(pathToFileURL(path.join(here, "..", "spa", "layer.mjs")).href);
+const { APP_ROUTE, chipMarkup, stackEntries, subTagStyle, topbarSlot } = await import(pathToFileURL(path.join(here, "..", "spa", "layer.mjs")).href);
 
 const ENTRIES = [
   { id: null, name: "Local", detail: "Local dashboard", unread: 0 },
@@ -83,4 +83,14 @@ test("clearedAssociations: a folder that went from a real profile to Default in 
   assert.deepEqual(clearedAssociations({ [k("h", "/a")]: "-422143cd" }, {}), [], "entry gone: nothing to say");
   assert.deepEqual(clearedAssociations({ [k("h", "/a")]: "-422143cd" }, { [k("h", "/a")]: D, [k("127.0.0.1:35477", "/a")]: "-422143cd" }), [], "a real entry under another authority still names the profile: not cleared");
   assert.deepEqual(clearedAssociations({ [k("h", "/a")]: "-422143cd", [k("h", "/b")]: "4b57311b" }, { [k("h", "/a")]: D, [k("h", "/b")]: D }), ["/a", "/b"], "sorted");
+});
+
+test("with no crew switcher the chip joins the top bar's left group, never the bar's grid itself", () => {
+  // KiroCrew's <header class="topbar"> is a three-column grid: a fourth child wraps under the bar.
+  const left = { tag: "tb-left" };
+  const bar = { querySelector: (sel) => (sel === ":scope > .tb-left" ? left : null) };
+  assert.equal(topbarSlot(bar), left);
+  const bare = { querySelector: () => null };
+  assert.equal(topbarSlot(bare), bare, "a bar without a left group keeps the old place");
+  assert.equal(topbarSlot(null), null);
 });

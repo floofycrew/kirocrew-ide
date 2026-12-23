@@ -282,6 +282,16 @@ the README names in one line.
   owner-readable only: settings can hold whatever you typed into them. Not
   covered: UI state (layout, recently opened, workspace trust answers), which
   lives in other per-origin stores. `user_settings_follow`: on (default) | off.
+- **The IDE chip sits in the top bar again when there is no crew switcher**
+  (0.38.14). On a dashboard with no Remote Crews (the switcher row absent, as
+  on a sandbox host with `instances.enabled` off), the chip rides on
+  FloofyCrew's `topbar` surface, KiroCrew's `<header class="topbar">`. That
+  header is a three-column grid (left group, search, right group), so the chip
+  appended as its fourth child wrapped onto a second grid row: an empty box
+  40px down, over the sidebar's logo and as wide as the left column, its label
+  hidden by the bar's compaction (seen on 0.14.2 and 0.15.0). The chip now
+  joins the bar's left group (`.tb-left`), the flex row the switcher itself
+  lives in; a bar without that group keeps the old place.
 - **KiroCrew Chat** in the IDE's secondary side bar (the built-in AI chat is
   turned off): tabs, one KiroCrew session per tab, per-project **History**
   (every session whose project is the open folder — created here or in the

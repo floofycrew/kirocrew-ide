@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "kirocrew-ide",
   "name": "KiroCrew IDE",
-  "version": "0.38.13",
+  "version": "0.38.14",
   "description": "Use KiroCrew as your main IDE: a VS Code web engine (openvscode-server) runs as a loopback sidecar of the gateway and the full workbench is served same-origin inside the KiroCrew IDE App, with KiroCrew inside the IDE - chat with any crew agent, durable sessions that survive a dropped connection, tool approvals from the editor, and the Kiro spec workflow over .kiro/specs. Downloads the MIT engine from GitHub releases on your confirmation (the only network use). Unofficial.",
   "authors": [
     "Oscar Tseng"
@@ -86,7 +86,7 @@
     },
     {
       "path": "app/app.json",
-      "sha256": "0c063bee6492599a7a2f270bb3543da86e4066428c764b5d8b68004661e27044"
+      "sha256": "e75176137025f15543a1f17fd920dd78164a3f1bcfe9e8b5797d28eaa6811933"
     },
     {
       "path": "app/ui/art/fox.svg",
@@ -102,7 +102,7 @@
     },
     {
       "path": "docs/reference.md",
-      "sha256": "1cfee85b060ffc7177f8cbab03def7b80133532ea4dd38ddde6d6281684e261f"
+      "sha256": "eeb3f5d309145d71f840b4b465cad9317284754cd7458c508617b6ee6bd591e4"
     },
     {
       "path": "extension/extension.js",
@@ -118,7 +118,7 @@
     },
     {
       "path": "extension/package.json",
-      "sha256": "cd05a89a9934a8e833e27b195a1f21c9d2a0b55d4284d9e650327fab07237ad9"
+      "sha256": "463cc149d183efb5ed0b52c2269bf6625236261a013dee2d75370d096a37c075"
     },
     {
       "path": "hook/__init__.py",
@@ -154,7 +154,7 @@
     },
     {
       "path": "preview/package.json",
-      "sha256": "91a0a186b5031ca2446bbd9f7bbff02fa9bb0f1f8dcbfc3ce3e613f7b34ec6c1"
+      "sha256": "e6f3e1351faa85e017f49eb434e2295837867aa11a77e50ef10631aa4e2b1891"
     },
     {
       "path": "spa/hostmodel.mjs",
@@ -166,7 +166,7 @@
     },
     {
       "path": "spa/layer.mjs",
-      "sha256": "d7a6c8b4a335f11d281f2c61c89b5783ff2a9dcd2d28b0cc46dc2bfffcdc4cd5"
+      "sha256": "607f3eef2dd6756d6c11bb721755282e9a451dea15bdbb046da952fcc5857952"
     },
     {
       "path": "spa/progress.mjs",
@@ -394,7 +394,7 @@
     },
     {
       "path": "tests/layer.test.mjs",
-      "sha256": "7dae85cca4d31307acf3181724dcecb52060b1d2647764a67305317e4e1225a5"
+      "sha256": "5294e689eda5bc72b1af12276993aab4409184e41ff0a72d010202e71d79bae3"
     },
     {
       "path": "tests/lazy_armer_test.py",
